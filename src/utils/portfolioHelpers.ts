@@ -252,12 +252,24 @@ export function getTabContrastColors(theme?: Partial<TabColorTheme> | null): {
 }
 
 export function getRandomTabColorPalette(count: number): TabColorTheme[] {
-  const shuffled = [...TAB_COLOR_PALETTES];
-  for (let i = shuffled.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  if (count <= 0) return [];
+  const result: TabColorTheme[] = [];
+  while (result.length < count) {
+    const chunk = [...TAB_COLOR_PALETTES];
+    for (let i = chunk.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [chunk[i], chunk[j]] = [chunk[j], chunk[i]];
+    }
+    if (
+      result.length > 0 &&
+      chunk.length > 1 &&
+      chunk[0].name === result[result.length - 1].name
+    ) {
+      [chunk[0], chunk[1]] = [chunk[1], chunk[0]];
+    }
+    result.push(...chunk);
   }
-  return shuffled.slice(0, count);
+  return result.slice(0, count);
 }
 
 export interface EduColorTheme {
@@ -319,12 +331,138 @@ export const EDU_COLOR_THEMES: EduColorTheme[] = [
 ];
 
 export function getRandomEduColorThemes(count: number): EduColorTheme[] {
-  const shuffled = [...EDU_COLOR_THEMES];
-  for (let i = shuffled.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  if (count <= 0) return [];
+  const result: EduColorTheme[] = [];
+  while (result.length < count) {
+    const chunk = [...EDU_COLOR_THEMES];
+    for (let i = chunk.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [chunk[i], chunk[j]] = [chunk[j], chunk[i]];
+    }
+    if (
+      result.length > 0 &&
+      chunk.length > 1 &&
+      chunk[0].name === result[result.length - 1].name
+    ) {
+      [chunk[0], chunk[1]] = [chunk[1], chunk[0]];
+    }
+    result.push(...chunk);
   }
-  return shuffled.slice(0, count);
+  return result.slice(0, count);
+}
+
+/**
+ * Computes whether left/right edge blur fades should be visible on a horizontal
+ * scroll track based on current scroll geometry.
+ */
+export function computeScrollEdgeFades(
+  scrollLeft: number,
+  clientWidth: number,
+  scrollWidth: number,
+  threshold = 4,
+): { showLeft: boolean; showRight: boolean } {
+  const maxScroll = Math.max(0, scrollWidth - clientWidth);
+  if (maxScroll <= threshold) {
+    return { showLeft: false, showRight: false };
+  }
+  return {
+    showLeft: scrollLeft > threshold,
+    showRight: scrollLeft < maxScroll - threshold,
+  };
+}
+
+export interface TooltipRect {
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+  width: number;
+  height: number;
+}
+
+export interface ComputedTooltipPlacement {
+  top: number;
+  left: number;
+  placement: "top" | "bottom";
+  arrowLeft: number;
+}
+
+/**
+ * Pure viewport-aware tooltip placement calculator:
+ * - Prefers positioning above the trigger, automatically flipping below when clearance under the sticky header is insufficient.
+ * - Clamps horizontal coordinates strictly within the viewport so tooltips never overflow containers or screen edges.
+ * - Tracks the trigger's exact horizontal center for the pointer caret.
+ */
+export function computeTooltipPosition(
+  trigger: TooltipRect,
+  popupSize: { width: number; height: number },
+  viewport: { width: number; height: number },
+  preferredAlign: "center" | "left" | "right" = "center",
+  options?: { gap?: number; safeTop?: number; edgePadding?: number },
+): ComputedTooltipPlacement {
+  const gap = options?.gap ?? 10;
+  const safeTop = options?.safeTop ?? 74;
+  const edgePadding = options?.edgePadding ?? 12;
+
+  const popupWidth = Math.min(
+    popupSize.width,
+    Math.max(160, viewport.width - edgePadding * 2),
+  );
+  const popupHeight = popupSize.height;
+
+  const topAbove = trigger.top - popupHeight - gap;
+  const topBelow = trigger.bottom + gap;
+  const fitsAbove = topAbove >= safeTop;
+  const fitsBelow = topBelow + popupHeight <= viewport.height - edgePadding;
+
+  let placement: "top" | "bottom" = "top";
+  let top = topAbove;
+
+  if (!fitsAbove && fitsBelow) {
+    placement = "bottom";
+    top = topBelow;
+  } else if (!fitsAbove && !fitsBelow) {
+    const spaceAbove = trigger.top - safeTop;
+    const spaceBelow = viewport.height - edgePadding - trigger.bottom;
+    if (spaceBelow > spaceAbove) {
+      placement = "bottom";
+      top = Math.min(
+        topBelow,
+        Math.max(safeTop, viewport.height - popupHeight - edgePadding),
+      );
+    } else {
+      placement = "top";
+      top = Math.max(safeTop, topAbove);
+    }
+  }
+
+  let rawLeft: number;
+  if (preferredAlign === "left") {
+    rawLeft = trigger.left;
+  } else if (preferredAlign === "right") {
+    rawLeft = trigger.right - popupWidth;
+  } else {
+    rawLeft = trigger.left + trigger.width / 2 - popupWidth / 2;
+  }
+
+  const maxLeft = Math.max(
+    edgePadding,
+    viewport.width - popupWidth - edgePadding,
+  );
+  const left = Math.min(Math.max(rawLeft, edgePadding), maxLeft);
+
+  const triggerCenterX = trigger.left + trigger.width / 2;
+  const arrowLeft = Math.min(
+    Math.max(triggerCenterX - left, 16),
+    Math.max(16, popupWidth - 16),
+  );
+
+  return {
+    top: Math.round(top),
+    left: Math.round(left),
+    placement,
+    arrowLeft: Math.round(arrowLeft),
+  };
 }
 
 export interface GroupableWorkItem {

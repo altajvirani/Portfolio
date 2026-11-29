@@ -6,6 +6,10 @@ import {
   resolveActiveNodeForFilter,
   groupExperienceByOrganization,
   getTabContrastColors,
+  getRandomTabColorPalette,
+  getRandomEduColorThemes,
+  computeScrollEdgeFades,
+  computeTooltipPosition,
 } from "./portfolioHelpers";
 import { WORK_EXPERIENCE, ORGANIZATION_PROFILES } from "../data/portfolioData";
 
@@ -106,4 +110,69 @@ test("groupExperienceByOrganization segregates multiple companies and synthesize
 test("getTabContrastColors enforces dark text on light themes and white on dark themes", () => {
   assert.equal(getTabContrastColors({ btnClass: "skeuo-btn-amber" }).textColor, "text-[#18181B]");
   assert.equal(getTabContrastColors({ btnClass: "skeuo-btn-cobalt" }).textColor, "text-white");
+});
+
+test("palette generators scale cleanly past base palette sizes without adjacent repeats", () => {
+  const tabs = getRandomTabColorPalette(18);
+  assert.equal(tabs.length, 18);
+  for (let i = 1; i < tabs.length; i++) {
+    assert.notEqual(tabs[i].name, tabs[i - 1].name);
+  }
+
+  const edus = getRandomEduColorThemes(12);
+  assert.equal(edus.length, 12);
+  for (let i = 1; i < edus.length; i++) {
+    assert.notEqual(edus[i].name, edus[i - 1].name);
+  }
+});
+
+test("computeScrollEdgeFades toggles left and right edge blurs accurately", () => {
+  assert.deepEqual(computeScrollEdgeFades(0, 320, 300), {
+    showLeft: false,
+    showRight: false,
+  });
+  assert.deepEqual(computeScrollEdgeFades(0, 320, 700), {
+    showLeft: false,
+    showRight: true,
+  });
+  assert.deepEqual(computeScrollEdgeFades(120, 320, 700), {
+    showLeft: true,
+    showRight: true,
+  });
+  assert.deepEqual(computeScrollEdgeFades(380, 320, 700), {
+    showLeft: true,
+    showRight: false,
+  });
+});
+
+test("computeTooltipPosition flips below header when top space is tight and clamps horizontal overflow", () => {
+  // Trigger right below sticky header -> must flip below trigger
+  const flipped = computeTooltipPosition(
+    { top: 82, bottom: 112, left: 600, right: 700, width: 100, height: 30 },
+    { width: 256, height: 100 },
+    { width: 1440, height: 900 },
+    "center",
+  );
+  assert.equal(flipped.placement, "bottom");
+  assert.equal(flipped.top, 122);
+
+  // Trigger near right edge with align="left" -> must clamp strictly inside viewport
+  const rightClamped = computeTooltipPosition(
+    { top: 400, bottom: 430, left: 1320, right: 1420, width: 100, height: 30 },
+    { width: 256, height: 90 },
+    { width: 1440, height: 900 },
+    "left",
+  );
+  assert.equal(rightClamped.placement, "top");
+  assert.equal(rightClamped.left, 1440 - 256 - 12);
+  assert.ok(rightClamped.arrowLeft >= 16 && rightClamped.arrowLeft <= 240);
+
+  // Trigger near left edge with align="right" -> must clamp strictly inside viewport
+  const leftClamped = computeTooltipPosition(
+    { top: 400, bottom: 430, left: 16, right: 90, width: 74, height: 30 },
+    { width: 256, height: 90 },
+    { width: 1440, height: 900 },
+    "right",
+  );
+  assert.equal(leftClamped.left, 12);
 });

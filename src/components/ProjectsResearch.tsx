@@ -8,6 +8,7 @@ import {
   Store,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   Maximize2,
   Minimize2,
 } from "lucide-react";
@@ -284,24 +285,26 @@ const ProjectCarousel: React.FC<ProjectCarouselProps> = ({
             {slideIdx + 1}/{totalSlides}
           </span>
 
-          <div className="flex items-center gap-0.5 sm:gap-1">
-            {Array.from({ length: totalSlides }).map((_, i) => (
-              <button
-                key={i}
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setSlideIdx(i);
-                }}
-                aria-label={`View slide ${i + 1} for ${project.title}`}
-                className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                  slideIdx === i
-                    ? `w-3 sm:w-4 ${theme.dot}`
-                    : "w-1.5 bg-[#D4CEC3] hover:bg-[#A1A1AA]"
-                }`}
-              />
-            ))}
-          </div>
+          {totalSlides <= 5 && (
+            <div className="flex items-center gap-0.5 sm:gap-1">
+              {Array.from({ length: totalSlides }).map((_, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSlideIdx(i);
+                  }}
+                  aria-label={`View slide ${i + 1} for ${project.title}`}
+                  className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                    slideIdx === i
+                      ? `w-3 sm:w-4 ${theme.dot}`
+                      : "w-1.5 bg-[#D4CEC3] hover:bg-[#A1A1AA]"
+                  }`}
+                />
+              ))}
+            </div>
+          )}
 
           <button
             type="button"
@@ -553,16 +556,25 @@ interface ProjectsResearchProps {
   onSelectSkill: (skillId: string) => void;
 }
 
+const INITIAL_DESKTOP_PROJECTS = 6;
+
 export const ProjectsResearch: React.FC<ProjectsResearchProps> = ({
   onSelectSkill,
 }) => {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [mobileActiveIdx, setMobileActiveIdx] = useState(0);
+  const [showAllDesktopProjects, setShowAllDesktopProjects] = useState(false);
   const mobileDeckRef = useRef<HTMLDivElement>(null);
 
   const expandedProject =
     PERSONAL_PROJECTS.find((p) => p.id === expandedId) || null;
+  const hasMoreDesktopProjects =
+    PERSONAL_PROJECTS.length > INITIAL_DESKTOP_PROJECTS;
+  const visibleDesktopProjects =
+    showAllDesktopProjects || !hasMoreDesktopProjects
+      ? PERSONAL_PROJECTS
+      : PERSONAL_PROJECTS.slice(0, INITIAL_DESKTOP_PROJECTS);
 
   const handleMobileDeckScroll = () => {
     const deck = mobileDeckRef.current;
@@ -710,9 +722,9 @@ export const ProjectsResearch: React.FC<ProjectsResearchProps> = ({
               Click any project card to expand full architecture notes, or
               select a skill chip to jump to its node.
             </p>
-            {!expandedProject && (
+            {!expandedProject && PERSONAL_PROJECTS.length > 1 && (
               <span className="md:hidden text-[11px] font-mono font-bold text-[#1E3A8A] bg-[#EFF6FF] border border-[#93C5FD] px-2.5 py-1 rounded-full shrink-0 shadow-xs">
-                Swipe 1–{PERSONAL_PROJECTS.length}
+                Swipe
               </span>
             )}
           </div>
@@ -740,45 +752,119 @@ export const ProjectsResearch: React.FC<ProjectsResearchProps> = ({
                   )}
                 </div>
 
-                {/* Interactive Project Quick-Jump Dot Bar */}
-                <div className="flex items-center justify-center gap-2 pt-1">
-                  {PERSONAL_PROJECTS.map((project, idx) => {
-                    const isActive = idx === mobileActiveIdx;
-                    return (
+                {/* Interactive Project Quick-Jump Navigation (overflow-safe at scale) */}
+                {PERSONAL_PROJECTS.length > 1 && (
+                  <div className="flex items-center justify-center gap-2.5 pt-1">
+                    {PERSONAL_PROJECTS.length > 4 && (
                       <button
-                        key={project.id}
                         type="button"
-                        onClick={() => scrollMobileDeckTo(idx)}
-                        aria-label={`Jump to ${project.title}`}
-                        className={`h-2 rounded-full transition-all cursor-pointer ${
-                          isActive
-                            ? "w-7 bg-[#2563EB] shadow-xs"
-                            : "w-2 bg-[#D4CEC3]"
-                        }`}
-                      />
-                    );
-                  })}
-                </div>
+                        onClick={() =>
+                          scrollMobileDeckTo(Math.max(0, mobileActiveIdx - 1))
+                        }
+                        disabled={mobileActiveIdx === 0}
+                        aria-label="Previous project"
+                        className="w-8 h-8 rounded-lg skeuo-btn-ivory flex items-center justify-center text-[#18181B] disabled:opacity-40 cursor-pointer shrink-0"
+                      >
+                        <ChevronLeft className="w-4 h-4" />
+                      </button>
+                    )}
+
+                    {PERSONAL_PROJECTS.length <= 6 ? (
+                      <div className="flex items-center justify-center gap-2">
+                        {PERSONAL_PROJECTS.map((project, idx) => {
+                          const isActive = idx === mobileActiveIdx;
+                          return (
+                            <button
+                              key={project.id}
+                              type="button"
+                              onClick={() => scrollMobileDeckTo(idx)}
+                              aria-label={`Jump to ${project.title}`}
+                              className={`h-2 rounded-full transition-all cursor-pointer ${
+                                isActive
+                                  ? "w-7 bg-[#2563EB] shadow-xs"
+                                  : "w-2 bg-[#D4CEC3]"
+                              }`}
+                            />
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className="w-32 h-2 rounded-full bg-[#E5DFD5] overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-[#2563EB] transition-all duration-300"
+                          style={{
+                            width: `${((mobileActiveIdx + 1) / PERSONAL_PROJECTS.length) * 100}%`,
+                          }}
+                        />
+                      </div>
+                    )}
+
+                    {PERSONAL_PROJECTS.length > 4 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          scrollMobileDeckTo(
+                            Math.min(
+                              PERSONAL_PROJECTS.length - 1,
+                              mobileActiveIdx + 1,
+                            ),
+                          )
+                        }
+                        disabled={
+                          mobileActiveIdx >= PERSONAL_PROJECTS.length - 1
+                        }
+                        aria-label="Next project"
+                        className="w-8 h-8 rounded-lg skeuo-btn-ivory flex items-center justify-center text-[#18181B] disabled:opacity-40 cursor-pointer shrink-0"
+                      >
+                        <ChevronRight className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             )}
           </AnimatePresence>
         </div>
 
         {/* DESKTOP VIEW (md+): Interactive 2-Col Grid with In-Place Full-Row Expansion */}
-        <div className="hidden md:grid md:grid-cols-2 gap-6 lg:gap-7">
-          {PERSONAL_PROJECTS.map((project, index) => {
-            if (expandedId === project.id) {
-              return (
-                <ExpandedProjectDetail
-                  key={project.id}
-                  project={project}
-                  onCollapse={() => setExpandedId(null)}
-                  onSelectSkill={onSelectSkill}
+        <div className="hidden md:block space-y-6">
+          <div className="grid md:grid-cols-2 gap-6 lg:gap-7">
+            {visibleDesktopProjects.map((project, index) => {
+              if (expandedId === project.id) {
+                return (
+                  <ExpandedProjectDetail
+                    key={project.id}
+                    project={project}
+                    onCollapse={() => setExpandedId(null)}
+                    onSelectSkill={onSelectSkill}
+                  />
+                );
+              }
+              return renderCollapsedCard(project, index, false);
+            })}
+          </div>
+
+          {hasMoreDesktopProjects && (
+            <div className="flex justify-center pt-1">
+              <button
+                type="button"
+                onClick={() => setShowAllDesktopProjects((prev) => !prev)}
+                aria-expanded={showAllDesktopProjects}
+                className="min-h-[42px] px-5 py-2.5 rounded-xl skeuo-btn-ivory text-xs font-mono font-bold text-[#18181B] inline-flex items-center gap-2 cursor-pointer"
+              >
+                <span>
+                  {showAllDesktopProjects
+                    ? "Show Fewer Projects"
+                    : "Show More Projects"}
+                </span>
+                <ChevronDown
+                  className={`w-4 h-4 text-[#059669] transition-transform duration-200 ${
+                    showAllDesktopProjects ? "rotate-180" : ""
+                  }`}
                 />
-              );
-            }
-            return renderCollapsedCard(project, index, false);
-          })}
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </section>

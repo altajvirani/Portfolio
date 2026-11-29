@@ -1,7 +1,5 @@
 @import "tailwindcss";
 
-@custom-variant dark (&:where(.dark, .dark *));
-
 @layer base {
   :root {
     --font-display: 'Bricolage Grotesque', 'Plus Jakarta Sans', system-ui, sans-serif;
@@ -468,6 +466,59 @@
   overflow-x: auto;
   overflow-y: hidden;
   -webkit-overflow-scrolling: touch;
+}
+
+/* Progressive Feathered Gaussian Blur Edge Vignettes (subtle, narrow optical feather) */
+.scroll-blur-left {
+  background: linear-gradient(
+    90deg,
+    rgba(247, 244, 238, 1) 0%,
+    rgba(247, 244, 238, 0.72) 26%,
+    rgba(247, 244, 238, 0.28) 58%,
+    rgba(247, 244, 238, 0) 100%
+  );
+  backdrop-filter: blur(2.5px);
+  -webkit-backdrop-filter: blur(2.5px);
+  mask-image: linear-gradient(
+    90deg,
+    #000000 0%,
+    #000000 18%,
+    rgba(0, 0, 0, 0.55) 52%,
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    #000000 0%,
+    #000000 18%,
+    rgba(0, 0, 0, 0.55) 52%,
+    transparent 100%
+  );
+}
+
+.scroll-blur-right {
+  background: linear-gradient(
+    270deg,
+    rgba(247, 244, 238, 1) 0%,
+    rgba(247, 244, 238, 0.72) 26%,
+    rgba(247, 244, 238, 0.28) 58%,
+    rgba(247, 244, 238, 0) 100%
+  );
+  backdrop-filter: blur(2.5px);
+  -webkit-backdrop-filter: blur(2.5px);
+  mask-image: linear-gradient(
+    270deg,
+    #000000 0%,
+    #000000 18%,
+    rgba(0, 0, 0, 0.55) 52%,
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    270deg,
+    #000000 0%,
+    #000000 18%,
+    rgba(0, 0, 0, 0.55) 52%,
+    transparent 100%
+  );
 }
 
 /* Infinite Marquee Animation */

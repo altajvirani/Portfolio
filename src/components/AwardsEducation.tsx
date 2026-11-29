@@ -544,9 +544,11 @@ export const AwardsEducation: React.FC = () => {
                 Verified professional awards, academic distinctions, and
                 industry certifications.
               </p>
-              <span className="md:hidden text-[11px] font-mono font-bold text-[#1E3A8A] bg-[#EFF6FF] border border-[#93C5FD] px-2.5 py-1 rounded-full shrink-0 shadow-xs">
-                Swipe 1–{AWARDS_DATA.length}
-              </span>
+              {AWARDS_DATA.length > 1 && (
+                <span className="md:hidden text-[11px] font-mono font-bold text-[#1E3A8A] bg-[#EFF6FF] border border-[#93C5FD] px-2.5 py-1 rounded-full shrink-0 shadow-xs">
+                  Swipe
+                </span>
+              )}
             </div>
           </div>
 

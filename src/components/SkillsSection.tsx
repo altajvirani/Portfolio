@@ -59,7 +59,7 @@ export const SkillsSection: React.FC<SkillsSectionProps> = ({
 
   // Generate random non-repeating colors for skill tabs on mount
   const skillTabColors = useMemo(() => {
-    const categories = ["all", "agentic", "cloud", "backend", "security"];
+    const categories = ["all", ...SKILL_LAYERS.map((l) => l.id)];
     const palette = getRandomTabColorPalette(categories.length);
     const map: Record<string, TabColorTheme> = {};
     categories.forEach((cat, idx) => {
@@ -135,7 +135,7 @@ export const SkillsSection: React.FC<SkillsSectionProps> = ({
           {node.role}
         </p>
         <div className="text-[10px] font-mono text-[#D97706] font-semibold flex items-center justify-between">
-          <span>{node.connections.length} linked dependencies</span>
+          <span>Linked dependencies</span>
           <span className="text-[#2563EB]">Click to focus</span>
         </div>
       </div>
@@ -226,13 +226,13 @@ export const SkillsSection: React.FC<SkillsSectionProps> = ({
         <div
           role="group"
           aria-label="Filter skills by domain"
-          className="flex items-center gap-2 overflow-x-auto overflow-y-hidden horizontal-scroll-track pb-1 sm:flex-wrap sm:overflow-visible no-scrollbar"
+          className="flex items-center gap-2 overflow-x-auto overflow-y-hidden horizontal-scroll-track pb-1 -mx-4 px-4 sm:mx-0 sm:px-0 sm:flex-wrap sm:overflow-visible no-scrollbar"
         >
           <span className="text-xs font-mono font-bold text-[#52525B] mr-1 shrink-0">
             Filter:
           </span>
           {[
-            { id: "all", label: `All (${TECH_NODES.length})` },
+            { id: "all", label: "All" },
             { id: "agentic", label: "Agentic AI & LLMs" },
             { id: "cloud", label: "Cloud & Infrastructure" },
             { id: "backend", label: "Languages & Core" },
@@ -283,7 +283,7 @@ export const SkillsSection: React.FC<SkillsSectionProps> = ({
               <div className="flex items-center gap-2">
                 <Network className="w-4 h-4 text-[#2563EB]" />
                 <span className="text-xs font-mono font-bold text-[#18181B] uppercase tracking-wider">
-                  Interactive Stack ({visibleNodes.length} Shown)
+                  Interactive Stack
                 </span>
               </div>
 
@@ -360,11 +360,6 @@ export const SkillsSection: React.FC<SkillsSectionProps> = ({
                           className={`hidden sm:inline text-[10px] px-2 py-0.5 rounded whitespace-nowrap ${layerStyle.layerTag}`}
                         >
                           {layer.shortTag}
-                        </span>
-                        <span
-                          className={`lg:hidden text-[10px] px-2 py-0.5 rounded-full font-bold ${layerStyle.layerTag}`}
-                        >
-                          {layerNodes.length}
                         </span>
                         <ChevronDown
                           className={`w-4 h-4 lg:hidden transition-transform duration-200 text-[#52525B] ${
