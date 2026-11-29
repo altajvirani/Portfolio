@@ -1,4 +1,5 @@
 import {
+  OrganizationProfile,
   WorkProject,
   PersonalProject,
   AwardItem,
@@ -32,9 +33,23 @@ export const MARQUEE_ITEMS = [
   "AZURE PLATFORM SOLUTIONS",
 ];
 
+export const ORGANIZATION_PROFILES: Record<string, OrganizationProfile> = {
+  ltm: {
+    id: "ltm",
+    name: "LTM",
+    logoUrl: "/assets/ltm-logo.svg",
+    division: "Microsoft Business Unit (MSBU)",
+    location: "Mumbai, IN",
+    tenure: "Jun 2024 – Present",
+    employmentType: "Full-time",
+    brandColor: "#FF5E4F",
+  },
+};
+
 export const WORK_EXPERIENCE: WorkProject[] = [
   {
     id: "azure-network-engineering",
+    organizationId: "ltm",
     organization: "LTM",
     businessUnit: "Microsoft Business Unit (MSBU)",
     location: "Mumbai, IN",
@@ -81,6 +96,7 @@ export const WORK_EXPERIENCE: WorkProject[] = [
   },
   {
     id: "power-apps-engineering",
+    organizationId: "ltm",
     organization: "LTM",
     businessUnit: "Microsoft Business Unit (MSBU)",
     location: "Mumbai, IN",
@@ -113,6 +129,7 @@ export const WORK_EXPERIENCE: WorkProject[] = [
   },
   {
     id: "graduate-engineer-trainee",
+    organizationId: "ltm",
     organization: "LTM",
     businessUnit: "Graduate Training Program",
     location: "Mumbai, IN",

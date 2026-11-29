@@ -42,6 +42,9 @@ export const SkillsSection: React.FC<SkillsSectionProps> = ({
   filterCategory,
   onFilterCategoryChange,
 }) => {
+  const [expandedLayers, setExpandedLayers] = useState<Record<string, boolean>>(
+    {},
+  );
   const effectiveSelectedId = resolveActiveNodeForFilter(
     TECH_NODES,
     selectedNodeId,
@@ -310,6 +313,27 @@ export const SkillsSection: React.FC<SkillsSectionProps> = ({
                 const isMobileLayerOpen =
                   filterCategory !== "all" || mobileOpenLayer === layer.id;
 
+                const LAYER_COLLAPSE_THRESHOLD = 10;
+                const hasOverflowNodes =
+                  filterCategory === "all" &&
+                  layerNodes.length > LAYER_COLLAPSE_THRESHOLD;
+                const activeOrLinkedInOverflow =
+                  hasOverflowNodes &&
+                  layerNodes
+                    .slice(LAYER_COLLAPSE_THRESHOLD)
+                    .some(
+                      (n) =>
+                        n.id === selectedNode.id ||
+                        selectedNode.connections.includes(n.id),
+                    );
+                const isLayerExpanded =
+                  !hasOverflowNodes ||
+                  Boolean(expandedLayers[layer.id]) ||
+                  activeOrLinkedInOverflow;
+                const displayedNodes = isLayerExpanded
+                  ? layerNodes
+                  : layerNodes.slice(0, LAYER_COLLAPSE_THRESHOLD);
+
                 return (
                   <div
                     key={layer.id}
@@ -351,8 +375,35 @@ export const SkillsSection: React.FC<SkillsSectionProps> = ({
                     </button>
 
                     {/* Desktop: Always rendered */}
-                    <div className="hidden lg:flex flex-wrap gap-2.5 pt-1">
-                      {layerNodes.map((node) => renderNodeKeycap(node))}
+                    <div className="hidden lg:block space-y-2.5 pt-1">
+                      <div className="flex flex-wrap gap-2.5">
+                        {displayedNodes.map((node) => renderNodeKeycap(node))}
+                      </div>
+                      {hasOverflowNodes && !activeOrLinkedInOverflow && (
+                        <div className="flex justify-center w-full pt-1.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedLayers((prev) => ({
+                                ...prev,
+                                [layer.id]: !prev[layer.id],
+                              }))
+                            }
+                            className="text-[11px] font-mono font-bold text-[#2563EB] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <span>
+                              {expandedLayers[layer.id]
+                                ? "Show fewer"
+                                : "Show more"}
+                            </span>
+                            <ChevronDown
+                              className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                                expandedLayers[layer.id] ? "rotate-180" : ""
+                              }`}
+                            />
+                          </button>
+                        </div>
+                      )}
                     </div>
 
                     {/* Mobile (< lg): Collapsible tray */}
@@ -363,11 +414,36 @@ export const SkillsSection: React.FC<SkillsSectionProps> = ({
                           animate={{ opacity: 1, height: "auto" }}
                           exit={{ opacity: 0, height: 0 }}
                           transition={{ duration: 0.2 }}
-                          className="lg:hidden overflow-hidden"
+                          className="lg:hidden overflow-hidden space-y-2"
                         >
                           <div className="flex flex-wrap gap-2 pt-1.5">
-                            {layerNodes.map((node) => renderNodeKeycap(node))}
+                            {displayedNodes.map((node) => renderNodeKeycap(node))}
                           </div>
+                          {hasOverflowNodes && !activeOrLinkedInOverflow && (
+                            <div className="flex justify-center w-full pt-1">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExpandedLayers((prev) => ({
+                                    ...prev,
+                                    [layer.id]: !prev[layer.id],
+                                  }))
+                                }
+                                className="text-[11px] font-mono font-bold text-[#2563EB] inline-flex items-center gap-1 cursor-pointer"
+                              >
+                                <span>
+                                  {expandedLayers[layer.id]
+                                    ? "Show fewer"
+                                    : "Show more"}
+                                </span>
+                                <ChevronDown
+                                  className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                                    expandedLayers[layer.id] ? "rotate-180" : ""
+                                  }`}
+                                />
+                              </button>
+                            </div>
+                          )}
                         </motion.div>
                       )}
                     </AnimatePresence>
@@ -451,7 +527,10 @@ export const SkillsSection: React.FC<SkillsSectionProps> = ({
                 <Link2 className="w-3.5 h-3.5" />
                 <span>Linked Technologies</span>
               </span>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-1.5">
+              <div
+                data-skill-links-scroll="true"
+                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-1.5 max-h-[240px] overflow-y-auto pr-0.5"
+              >
                 {selectedNode.connections.map((connId) => {
                   const connNode = TECH_NODES.find((n) => n.id === connId);
                   if (!connNode) return null;

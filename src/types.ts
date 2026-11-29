@@ -1,5 +1,17 @@
+export interface OrganizationProfile {
+  id: string;
+  name: string;
+  logoUrl?: string;
+  division?: string;
+  location: string;
+  tenure: string;
+  employmentType?: string;
+  brandColor: string;
+}
+
 export interface WorkProject {
   id: string;
+  organizationId: string;
   organization: string;
   businessUnit?: string;
   location?: string;

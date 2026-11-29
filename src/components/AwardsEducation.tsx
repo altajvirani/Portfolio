@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useRef } from "react";
 import {
   Trophy,
   Award,
@@ -13,6 +13,8 @@ import {
   Mail,
   Building2,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import {
@@ -27,6 +29,10 @@ import {
   EDU_COLOR_THEMES,
 } from "../utils/portfolioHelpers.ts";
 
+const INITIAL_DESKTOP_AWARDS = 6;
+const INITIAL_EDUCATION_ITEMS = 4;
+const INITIAL_CERTIFICATION_ITEMS = 5;
+
 export const AwardsEducation: React.FC = () => {
   const [expandedEduKey, setExpandedEduKey] = useState<string | null>(
     "batch-topper",
@@ -34,12 +40,59 @@ export const AwardsEducation: React.FC = () => {
   const [mobileCredTab, setMobileCredTab] = useState<
     "academic" | "certifications"
   >("academic");
+  const [showAllAwards, setShowAllAwards] = useState(false);
+  const [showAllEducation, setShowAllEducation] = useState(false);
+  const [showAllCertifications, setShowAllCertifications] = useState(false);
+  const [mobileAwardIdx, setMobileAwardIdx] = useState(0);
+  const awardsDeckRef = useRef<HTMLDivElement>(null);
 
   // Random non-repeating color themes for education cards on mount
   const eduThemes = useMemo(
     () => getRandomEduColorThemes(EDUCATION_ITEMS.length),
     [],
   );
+
+  const hasMoreAwards = AWARDS_DATA.length > INITIAL_DESKTOP_AWARDS;
+  const visibleDesktopAwards =
+    showAllAwards || !hasMoreAwards
+      ? AWARDS_DATA
+      : AWARDS_DATA.slice(0, INITIAL_DESKTOP_AWARDS);
+
+  const hasMoreEducation = EDUCATION_ITEMS.length > INITIAL_EDUCATION_ITEMS;
+  const visibleEducation =
+    showAllEducation || !hasMoreEducation
+      ? EDUCATION_ITEMS
+      : EDUCATION_ITEMS.slice(0, INITIAL_EDUCATION_ITEMS);
+
+  const hasMoreCertifications =
+    CERTIFICATION_ITEMS.length > INITIAL_CERTIFICATION_ITEMS;
+  const visibleCertifications =
+    showAllCertifications || !hasMoreCertifications
+      ? CERTIFICATION_ITEMS
+      : CERTIFICATION_ITEMS.slice(0, INITIAL_CERTIFICATION_ITEMS);
+
+  const handleAwardsDeckScroll = () => {
+    const deck = awardsDeckRef.current;
+    if (!deck) return;
+    const cardWidth = deck.firstElementChild?.clientWidth || 320;
+    const idx = Math.min(
+      AWARDS_DATA.length - 1,
+      Math.max(0, Math.round(deck.scrollLeft / (cardWidth + 16))),
+    );
+    setMobileAwardIdx(idx);
+  };
+
+  const scrollAwardsDeckTo = (idx: number) => {
+    const deck = awardsDeckRef.current;
+    if (!deck) return;
+    const target = deck.children[idx] as HTMLElement | undefined;
+    if (!target) return;
+    deck.scrollTo({
+      left: Math.max(0, target.offsetLeft - 16),
+      behavior: "smooth",
+    });
+    setMobileAwardIdx(idx);
+  };
 
   const getAwardStyles = (accent: "emerald" | "purple" | "cyan" | "amber") => {
     switch (accent) {
@@ -223,7 +276,7 @@ export const AwardsEducation: React.FC = () => {
       </motion.div>
 
       {/* Interactive Academic Degree Cards */}
-      {EDUCATION_ITEMS.map((item, idx) => {
+      {visibleEducation.map((item, idx) => {
         const rowKey = `edu-${idx}`;
         const isOpen = expandedEduKey === rowKey;
         const progressRatio = (item.percentageValue ?? 85) / 100;
@@ -356,6 +409,27 @@ export const AwardsEducation: React.FC = () => {
           </motion.div>
         );
       })}
+      {hasMoreEducation && (
+        <div className="flex justify-center w-full pt-2">
+          <button
+            type="button"
+            onClick={() => setShowAllEducation((prev) => !prev)}
+            aria-expanded={showAllEducation}
+            className="min-h-[40px] px-4 py-2 rounded-xl skeuo-btn-ivory text-xs font-mono font-bold text-[#18181B] inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <span>
+              {showAllEducation
+                ? "Show Fewer Credentials"
+                : "Show More Credentials"}
+            </span>
+            <ChevronDown
+              className={`w-3.5 h-3.5 text-[#2563EB] transition-transform duration-200 ${
+                showAllEducation ? "rotate-180" : ""
+              }`}
+            />
+          </button>
+        </div>
+      )}
     </div>
   );
 
@@ -373,8 +447,8 @@ export const AwardsEducation: React.FC = () => {
         </span>
       </div>
 
-      <div className="space-y-3 grow flex flex-col justify-center">
-        {CERTIFICATION_ITEMS.map((cert, idx) => (
+      <div className="space-y-3 grow flex flex-col justify-start">
+        {visibleCertifications.map((cert, idx) => (
           <HoverPopup
             key={idx}
             align="center"
@@ -416,6 +490,28 @@ export const AwardsEducation: React.FC = () => {
             </a>
           </HoverPopup>
         ))}
+
+        {hasMoreCertifications && (
+          <div className="flex justify-center w-full pt-1">
+            <button
+              type="button"
+              onClick={() => setShowAllCertifications((prev) => !prev)}
+              aria-expanded={showAllCertifications}
+              className="w-full sm:w-auto min-h-[40px] px-4 py-2 rounded-xl skeuo-btn-ivory text-xs font-mono font-bold text-[#4C1D95] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <span>
+                {showAllCertifications
+                  ? "Show Fewer Certifications"
+                  : "Show More Certifications"}
+              </span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 text-[#6D28D9] transition-transform duration-200 ${
+                  showAllCertifications ? "rotate-180" : ""
+                }`}
+              />
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -454,9 +550,17 @@ export const AwardsEducation: React.FC = () => {
             </div>
           </div>
 
-          {/* Mobile Horizontal Snap Deck / Desktop 2x2 Grid */}
-          <div className="flex overflow-x-auto overflow-y-hidden horizontal-scroll-track snap-x snap-proximity gap-4 pb-3 -mx-4 px-4 md:mx-0 md:px-0 md:grid md:grid-cols-2 md:gap-6 md:overflow-visible no-scrollbar">
+          {/* Mobile Horizontal Snap Deck / Desktop 2-Col Grid */}
+          <div
+            ref={awardsDeckRef}
+            onScroll={handleAwardsDeckScroll}
+            className="flex overflow-x-auto overflow-y-hidden horizontal-scroll-track snap-x snap-proximity gap-4 pb-3 -mx-4 px-4 md:mx-0 md:px-0 md:grid md:grid-cols-2 md:gap-6 md:overflow-visible no-scrollbar"
+          >
             {AWARDS_DATA.map((award, idx) => {
+              const hiddenOnDesktop =
+                hasMoreAwards &&
+                !showAllAwards &&
+                idx >= visibleDesktopAwards.length;
               const styles = getAwardStyles(award.accentColor);
               return (
                 <motion.article
@@ -467,10 +571,12 @@ export const AwardsEducation: React.FC = () => {
                   whileHover={{ y: -4 }}
                   transition={{
                     duration: 0.28,
-                    delay: idx * 0.04,
+                    delay: Math.min(idx, 5) * 0.04,
                     ease: [0.16, 1, 0.3, 1],
                   }}
-                  className={`w-[84vw] max-w-[340px] shrink-0 snap-center md:w-auto md:max-w-none md:overflow-visible overflow-hidden hover:z-30 focus-within:z-30 p-5 sm:p-6 pt-6 sm:pt-7 rounded-2xl paper-cutout ${styles.cardSurface} transition-all flex flex-col justify-between gap-5 group relative`}
+                  className={`${
+                    hiddenOnDesktop ? "md:hidden " : ""
+                  }w-[84vw] max-w-[340px] shrink-0 snap-center md:w-auto md:max-w-none md:overflow-visible overflow-hidden hover:z-30 focus-within:z-30 p-5 sm:p-6 pt-6 sm:pt-7 rounded-2xl paper-cutout ${styles.cardSurface} transition-all flex flex-col justify-between gap-5 group relative`}
                 >
                   {/* Top Foil Accent Rail */}
                   <div
@@ -571,6 +677,65 @@ export const AwardsEducation: React.FC = () => {
               );
             })}
           </div>
+
+          {/* Mobile Awards Deck Navigation (auto-surfaces when > 4 awards) */}
+          {AWARDS_DATA.length > 4 && (
+            <div className="md:hidden flex items-center justify-center gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() =>
+                  scrollAwardsDeckTo(Math.max(0, mobileAwardIdx - 1))
+                }
+                disabled={mobileAwardIdx === 0}
+                aria-label="Previous award"
+                className="w-8 h-8 rounded-lg skeuo-btn-ivory flex items-center justify-center text-[#18181B] disabled:opacity-40 cursor-pointer shrink-0"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <div className="w-32 h-2 rounded-full bg-[#E5DFD5] overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-[#D97706] transition-all duration-300"
+                  style={{
+                    width: `${((mobileAwardIdx + 1) / AWARDS_DATA.length) * 100}%`,
+                  }}
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  scrollAwardsDeckTo(
+                    Math.min(AWARDS_DATA.length - 1, mobileAwardIdx + 1),
+                  )
+                }
+                disabled={mobileAwardIdx >= AWARDS_DATA.length - 1}
+                aria-label="Next award"
+                className="w-8 h-8 rounded-lg skeuo-btn-ivory flex items-center justify-center text-[#18181B] disabled:opacity-40 cursor-pointer shrink-0"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
+          {/* Desktop Progressive Disclosure for Awards (auto-surfaces when > 6 awards) */}
+          {hasMoreAwards && (
+            <div className="hidden md:flex justify-center pt-2">
+              <button
+                type="button"
+                onClick={() => setShowAllAwards((prev) => !prev)}
+                aria-expanded={showAllAwards}
+                className="min-h-[42px] px-5 py-2.5 rounded-xl skeuo-btn-ivory text-xs font-mono font-bold text-[#18181B] inline-flex items-center gap-2 cursor-pointer"
+              >
+                <span>
+                  {showAllAwards ? "Show Fewer Awards" : "Show More Awards"}
+                </span>
+                <ChevronDown
+                  className={`w-4 h-4 text-[#D97706] transition-transform duration-200 ${
+                    showAllAwards ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
+            </div>
+          )}
         </div>
 
         {/* SUBSECTION 2: EDUCATION & CERTIFICATIONS */}

@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "start": "tsx server.ts",
+    "test": "tsx --test src/utils/portfolioHelpers.test.ts",
     "mcp": "tsx api/_lib/mcpServer.ts",
     "lint": "tsc --noEmit",
     "sync-env": "tsx scripts/syncVercelEnv.ts"

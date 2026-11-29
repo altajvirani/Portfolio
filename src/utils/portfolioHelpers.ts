@@ -327,3 +327,102 @@ export function getRandomEduColorThemes(count: number): EduColorTheme[] {
   return shuffled.slice(0, count);
 }
 
+export interface GroupableWorkItem {
+  id: string;
+  organizationId?: string;
+  organization: string;
+  businessUnit?: string;
+  location?: string;
+  role: string;
+  period: string;
+}
+
+export interface GroupOrganizationMeta {
+  id: string;
+  name: string;
+  logoUrl?: string;
+  division?: string;
+  location: string;
+  tenure: string;
+  employmentType?: string;
+  brandColor: string;
+}
+
+export interface OrganizationExperienceGroup<T extends GroupableWorkItem> {
+  organization: GroupOrganizationMeta;
+  items: T[];
+  /** Chronological career progression from earliest role to latest role */
+  roleProgression: string[];
+}
+
+function slugifyOrg(name: string): string {
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "") || "org";
+}
+
+function deriveTenureSpan(items: GroupableWorkItem[]): string {
+  if (!items.length) return "";
+  if (items.length === 1) return items[0].period;
+  const newest = items[0].period;
+  const oldest = items[items.length - 1].period;
+  const startPart = oldest.split("–")[0]?.trim() || oldest;
+  const endPart = newest.split("–")[1]?.trim() || newest;
+  return startPart === endPart ? startPart : `${startPart} – ${endPart}`;
+}
+
+/**
+ * Pure helper segregating chronological work experience milestones by organization.
+ * Preserves chronological encounter order (newest organization first), computes role
+ * progression from earliest -> latest role within each organization, and synthesizes
+ * clean fallback metadata for any organization not registered in profiles.
+ */
+export function groupExperienceByOrganization<T extends GroupableWorkItem>(
+  items: T[],
+  profiles: Record<string, GroupOrganizationMeta> = {},
+): OrganizationExperienceGroup<T>[] {
+  if (!items.length) return [];
+
+  const buckets = new Map<string, T[]>();
+  const orderedKeys: string[] = [];
+
+  for (const item of items) {
+    const key = item.organizationId || slugifyOrg(item.organization);
+    if (!buckets.has(key)) {
+      buckets.set(key, []);
+      orderedKeys.push(key);
+    }
+    buckets.get(key)!.push(item);
+  }
+
+  return orderedKeys.map((key) => {
+    const groupItems = buckets.get(key)!;
+    const first = groupItems[0];
+    const profile = profiles[key];
+
+    const uniqueRolesChronological: string[] = [];
+    for (let i = groupItems.length - 1; i >= 0; i--) {
+      const role = groupItems[i].role.trim();
+      if (role && !uniqueRolesChronological.includes(role)) {
+        uniqueRolesChronological.push(role);
+      }
+    }
+
+    const organization: GroupOrganizationMeta = profile
+      ? { ...profile }
+      : {
+          id: key,
+          name: first.organization,
+          division: first.businessUnit,
+          location: first.location || "",
+          tenure: deriveTenureSpan(groupItems),
+          brandColor: "#2563EB",
+        };
+
+    return {
+      organization,
+      items: groupItems,
+      roleProgression: uniqueRolesChronological,
+    };
+  });
+}
+
+
