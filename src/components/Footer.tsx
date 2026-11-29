@@ -95,12 +95,32 @@ export const Footer: React.FC<FooterProps> = () => {
           </div>
         </div>
 
-        {/* Bottom Strip: Copyright & Cloudflare Defense Badge */}
+        {/* Bottom Strip: Copyright & Legal Links */}
         <div className="pt-6 border-t border-[#D8D0C1] flex flex-col sm:flex-row items-center sm:justify-between gap-3 text-xs text-[#52525B] font-mono text-center sm:text-left">
           <span className="text-[11px] sm:text-xs leading-relaxed max-w-sm sm:max-w-none">
             © {new Date().getFullYear()} Altaj Virani. Grounded in verified
             engineering experience.
           </span>
+          <nav
+            aria-label="Legal"
+            className="flex items-center gap-3 text-[11px] sm:text-xs font-mono"
+          >
+            <a
+              href="/privacy"
+              className="hover:text-[#18181B] underline decoration-[#D8D0C1] underline-offset-4 transition-colors"
+            >
+              Privacy Policy
+            </a>
+            <span aria-hidden="true" className="text-[#A1A1AA]">
+              ·
+            </span>
+            <a
+              href="/terms"
+              className="hover:text-[#18181B] underline decoration-[#D8D0C1] underline-offset-4 transition-colors"
+            >
+              Terms of Service
+            </a>
+          </nav>
         </div>
       </div>
     </footer>

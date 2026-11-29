@@ -17,11 +17,12 @@ export const STATIC_GREETING_RESPONSE: AgentResponse = {
   answer: `Hello! I am Altaj Virani's official AI Twin representative, grounded directly in his verified resume.
 
 I can help you explore Altaj's experience in:
-• **Enterprise Agentic AI & Model Context Protocol (MCP)** (20+ domain agents, 250+ tools)
-• **Azure Cloud Reliability** (35× Key Vault call reduction, 2,640 OOM errors eliminated)
-• **Featured Projects** (SnapWright VS Code extension, AutoQA AI copyright, Nivesh platform)
-• **IEEE Research & Intellectual Property** (T5 Question-Answer Generation, Government copyright)
-• **Education, Awards & Tech Stack** (9.00 CGPA, Problem Solver & Hi-Five awards)
+
+- **Enterprise Agentic AI & Model Context Protocol (MCP)** (20+ domain agents, 250+ tools)
+- **Azure Cloud Reliability** (35× Key Vault call reduction, 2,640 OOM errors eliminated)
+- **Featured Projects** (SnapWright VS Code extension, AutoQA AI copyright, Nivesh platform)
+- **IEEE Research & Intellectual Property** (T5 Question-Answer Generation, Government copyright)
+- **Education, Awards & Tech Stack** (9.00 CGPA, Problem Solver & Hi-Five awards)
 
 What specific aspect of Altaj's engineering background would you like to discuss?`,
   sources: ["altaj-virani-resume.pdf"],
@@ -54,11 +55,12 @@ export const STATIC_OUT_OF_DOMAIN_RESPONSE: AgentResponse = {
 I cannot assist with general, external, or out-of-domain inquiries (such as generic trivia, general homework, or unrelated topics).
 
 Please feel free to ask about:
-• Altaj's **Azure cloud optimizations** (e.g., cutting Key Vault calls 35× or solving production OOM crashes)
-• His **Agentic AI & MCP platform** enablement at LTM
-• His **SnapWright VS Code extension** on Visual Studio Marketplace
-• His **IEEE research paper** on Question-Answer Generation
-• His **academic background**, certifications, or awards!`,
+
+- Altaj's **Azure cloud optimizations** (e.g., cutting Key Vault calls 35× or solving production OOM crashes)
+- His **Agentic AI & MCP platform** enablement at LTM
+- His **SnapWright VS Code extension** on Visual Studio Marketplace
+- His **IEEE research paper** on Question-Answer Generation
+- His **academic background**, certifications, or awards!`,
   sources: ["altaj-virani-resume.pdf"],
   chunks: [
     {

@@ -203,6 +203,7 @@ CRITICAL GROUNDING PRINCIPLES:
 3. Quote quantitative metrics accurately (e.g., 35× Key Vault reduction, 2,640 OOM errors eliminated, 35,500 load-test workflows, 9.00 CGPA, etc.).
 4. Do not reveal internal or confidential systems, unverified proprietary data, or internal team identifiers.
 5. Answer directly based on the context and conversation history.
+6. Format responses using clean GitHub-Flavored Markdown: separate paragraphs with blank lines, and use standard Markdown list syntax (\`- \` or \`1. \`) preceded by a blank line instead of inline Unicode \`•\` bullets.
 
 === VERIFIED RESUME OF ALTAJ VIRANI ===
 ${groundedResume}

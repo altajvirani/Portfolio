@@ -563,4 +563,87 @@ export function groupExperienceByOrganization<T extends GroupableWorkItem>(
   });
 }
 
+const FENCE_OPEN_RE = /^[ \t]*(`{3,}|~{3,})/;
+const UNICODE_BULLET_RE = /^([ \t]*)[•●▪‣]\s+/;
+const MARKDOWN_LIST_RE = /^[ \t]*(?:[-*+]|\d{1,9}[.)])\s+/;
+const THEMATIC_BREAK_RE = /^\s{0,3}([-*_])(?:\s*\1){2,}\s*$/;
+
+function isMarkdownBlockLine(line: string): boolean {
+  return (
+    /^\s{0,3}(?:#{1,6}(?:\s|$)|>|\|)/.test(line) || THEMATIC_BREAK_RE.test(line)
+  );
+}
+
+/**
+ * Normalizes chat Markdown outside fenced code blocks so Unicode list bullets
+ * become native Markdown list items, lists are separated from preceding intro
+ * lines, and deliberate single-newline prose breaks render cleanly under GFM.
+ */
+export function normalizeChatMarkdown(raw: string): string {
+  if (!raw) return "";
+
+  const lines = raw.replace(/\r\n?/g, "\n").split("\n");
+  const out: string[] = [];
+  let fenceChar: string | null = null;
+  let fenceLen = 0;
+
+  for (let i = 0; i < lines.length; i++) {
+    const rawLine = lines[i];
+
+    if (fenceChar) {
+      out.push(rawLine);
+      const closeRe = new RegExp(`^\\s*${fenceChar}{${fenceLen},}\\s*$`);
+      if (closeRe.test(rawLine)) {
+        fenceChar = null;
+        fenceLen = 0;
+      }
+      continue;
+    }
+
+    const fenceMatch = rawLine.match(FENCE_OPEN_RE);
+    if (fenceMatch) {
+      fenceChar = fenceMatch[1][0];
+      fenceLen = fenceMatch[1].length;
+      out.push(rawLine);
+      continue;
+    }
+
+    const current = rawLine.replace(UNICODE_BULLET_RE, "$1- ");
+    if (current.trim() === "") {
+      out.push("");
+      continue;
+    }
+
+    if (MARKDOWN_LIST_RE.test(current)) {
+      const prev = out[out.length - 1];
+      if (
+        prev !== undefined &&
+        prev.trim() !== "" &&
+        !MARKDOWN_LIST_RE.test(prev) &&
+        !/^[ \t]{2,}\S/.test(prev) &&
+        !isMarkdownBlockLine(prev)
+      ) {
+        out.push("");
+      }
+      out.push(current);
+      continue;
+    }
+
+    const nextRaw = i + 1 < lines.length ? lines[i + 1] : undefined;
+    const nextNorm = nextRaw?.replace(UNICODE_BULLET_RE, "$1- ");
+    const needsHardBreak =
+      nextNorm !== undefined &&
+      nextNorm.trim() !== "" &&
+      !isMarkdownBlockLine(current) &&
+      !MARKDOWN_LIST_RE.test(nextNorm) &&
+      !isMarkdownBlockLine(nextNorm) &&
+      !FENCE_OPEN_RE.test(nextNorm) &&
+      !/(?:\s{2}|\\)$/.test(current);
+
+    out.push(needsHardBreak ? `${current}  ` : current);
+  }
+
+  return out.join("\n");
+}
+
 

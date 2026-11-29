@@ -20,6 +20,20 @@ async function startServer() {
 
   app.use(express.json({ limit: '15mb' }));
 
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    if (!isDev) {
+      res.setHeader(
+        'Content-Security-Policy',
+        "default-src 'self'; script-src 'self' https://challenges.cloudflare.com https://cdn.jsdelivr.net blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src 'self' https://fonts.gstatic.com https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https:; connect-src 'self' https://challenges.cloudflare.com https://cdn.jsdelivr.net; frame-src 'self' https://challenges.cloudflare.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'",
+      );
+    }
+    next();
+  });
+
   const adminRoute = async (req: express.Request, res: express.Response) => {
     try {
       const protocol = typeof req.headers['x-forwarded-proto'] === 'string'
@@ -130,14 +144,16 @@ async function startServer() {
   } else {
     // Serve static assets from dist
     app.use(express.static(path.join(__dirname, 'dist')));
-    // Fallback to index.html for SPA routing
-    app.get('*', (_req, res) => {
+    app.get(['/', '/index.html', '/admin', '/privacy', '/terms'], (_req, res) => {
       res.sendFile(path.join(__dirname, 'dist', 'index.html'));
+    });
+    app.get('*', (_req, res) => {
+      res.status(404).sendFile(path.join(__dirname, 'dist', '404.html'));
     });
   }
 
   app.listen(port, () => {
-    console.log(`Server listening on port ${port} (${isDev ? 'development' : 'production'})`);
+    process.stdout.write(`Server listening on port ${port} (${isDev ? 'development' : 'production'})\n`);
     seedInitialVersionsIfEmpty().catch((err) => {
       console.warn('Initial version seeding warning:', err);
     });

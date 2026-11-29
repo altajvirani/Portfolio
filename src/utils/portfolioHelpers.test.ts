@@ -10,6 +10,7 @@ import {
   getRandomEduColorThemes,
   computeScrollEdgeFades,
   computeTooltipPosition,
+  normalizeChatMarkdown,
 } from "./portfolioHelpers";
 import { WORK_EXPERIENCE, ORGANIZATION_PROFILES } from "../data/portfolioData";
 
@@ -175,4 +176,42 @@ test("computeTooltipPosition flips below header when top space is tight and clam
     "right",
   );
   assert.equal(leftClamped.left, 12);
+});
+
+test("normalizeChatMarkdown converts Unicode bullets, isolates lists, and preserves breaks and code fences", () => {
+  const unicodeInput = [
+    "Intro line:",
+    "• **First** item",
+    "  • Nested detail",
+    "• Second item",
+  ].join("\n");
+  assert.equal(
+    normalizeChatMarkdown(unicodeInput),
+    [
+      "Intro line:",
+      "",
+      "- **First** item",
+      "  - Nested detail",
+      "- Second item",
+    ].join("\n"),
+  );
+
+  const proseInput = "Line one\nLine two\n\nNext paragraph";
+  assert.equal(
+    normalizeChatMarkdown(proseInput),
+    "Line one  \nLine two\n\nNext paragraph",
+  );
+
+  const codeAndTableInput = [
+    "```txt",
+    "• keep unicode bullet",
+    "line a",
+    "line b",
+    "```",
+    "",
+    "| Key | Val |",
+    "| --- | --- |",
+    "| A | 1 |",
+  ].join("\n");
+  assert.equal(normalizeChatMarkdown(codeAndTableInput), codeAndTableInput);
 });

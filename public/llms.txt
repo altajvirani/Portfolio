@@ -1,0 +1,17 @@
+# Altaj Virani — Azure AI & Agentic Systems Portfolio
+
+> Official engineering portfolio and Grounded AI Twin platform for Altaj Virani, Azure AI Engineer based in Mumbai, India.
+
+## Primary Resources
+- [Portfolio Home](https://altajvirani.vercel.app/): Interactive overview of experience, Azure AI & agentic systems projects, technical stack, honors, and contact options.
+- [Canonical Resume (Markdown)](https://altajvirani.vercel.app/assets/altaj-virani-resume.md): Verbatim Markdown resume detailing verified roles, project contributions, education, and credentials.
+- [Canonical Resume (PDF)](https://altajvirani.vercel.app/assets/altaj-virani-resume.pdf): Printable resume document.
+
+## Core Platform Endpoints
+- [Health Check](https://altajvirani.vercel.app/api/health): Service status and model configuration metadata.
+- [Grounded AI Twin API](https://altajvirani.vercel.app/api/chat): Grounded question-answering endpoint backed by verified engineering records.
+- [Remote MCP Endpoint](https://altajvirani.vercel.app/api/mcp): OAuth-protected Model Context Protocol JSON-RPC transport for administrative datastore operations.
+
+## Legal & Site Policies
+- [Privacy Policy](https://altajvirani.vercel.app/privacy): Data handling, Cloudflare Turnstile verification, and admin SSO details.
+- [Terms of Service](https://altajvirani.vercel.app/terms): Acceptable use terms for portfolio content and AI Twin interactions.

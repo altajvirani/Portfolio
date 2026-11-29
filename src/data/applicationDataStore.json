@@ -1,7 +1,7 @@
 {
   "metadata": {
     "name": "Altaj Virani | Azure AI & Agentic Systems Portfolio",
-    "description": "Portfolio and interactive Agent Grounding intelligence system for Altaj Virani, Azure AI & Agentic Systems Engineer specializing in MCP toolkits, enterprise AI platforms, and high-reliability cloud architecture.",
+    "description": "Portfolio and Grounded AI Twin system for Altaj Virani, Azure AI & Agentic Systems Engineer specializing in MCP toolkits, enterprise AI platforms, and high-reliability cloud architecture.",
     "requestFramePermissions": [],
     "majorCapabilities": [
       "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API",
@@ -12,21 +12,20 @@
   },
   "site": {
     "title": "Altaj Virani | Azure AI & Agentic Systems Portfolio",
-    "description": "Portfolio and interactive Agent Grounding intelligence system for Altaj Virani, Azure AI & Agentic Systems Engineer specializing in MCP toolkits, enterprise AI platforms, and high-reliability cloud architecture.",
+    "description": "Portfolio and Grounded AI Twin system for Altaj Virani, Azure AI & Agentic Systems Engineer specializing in MCP toolkits, enterprise AI platforms, and high-reliability cloud architecture.",
+    "canonicalUrl": "https://altajvirani.vercel.app/",
     "assetBasePath": "/assets/",
     "assetPaths": {
       "profileImage": "/assets/altaj-virani-profile.png",
       "monogram": "/assets/monogram-badge.png",
-      "openToWorkBanner": "/assets/open-to-work-banner.png",
+      "ltmLogo": "/assets/ltm-logo.svg",
+      "architectureWorkflow": "/assets/platform-architecture-workflow.png",
       "resume": "/assets/altaj-virani-resume.pdf",
       "resumeMarkdown": "/assets/altaj-virani-resume.md",
       "projectAutoqagen": "/assets/project-autoqagen.jpg",
       "projectAutoqaAi": "/assets/project-autoqa-ai.jpg",
       "projectSnapwright": "/assets/project-snapwright.jpg",
-      "projectNivesh": "/assets/project-nivesh.jpg",
-      "powerAppsOverview": "/assets/power-apps-engineering-overview.png",
-      "azureNetworkingOverview": "/assets/power-apps-and-azure-networking-overview.png",
-      "workOverview": "/assets/power-apps-and-azure-networking-overview.png"
+      "projectNivesh": "/assets/project-nivesh.jpg"
     }
   },
   "portfolio": {
@@ -55,9 +54,22 @@
       "FULL-STACK DEVELOPMENT",
       "AZURE PLATFORM SOLUTIONS"
     ],
+    "organizations": {
+      "ltm": {
+        "id": "ltm",
+        "name": "LTM",
+        "logoUrl": "/assets/ltm-logo.svg",
+        "division": "Microsoft Business Unit (MSBU)",
+        "location": "Mumbai, IN",
+        "tenure": "Jun 2024 – Present",
+        "employmentType": "Full-time",
+        "brandColor": "#FF5E4F"
+      }
+    },
     "workExperience": [
       {
         "id": "azure-network-engineering",
+        "organizationId": "ltm",
         "organization": "LTM",
         "businessUnit": "Microsoft Business Unit (MSBU)",
         "location": "Mumbai, IN",
@@ -103,6 +115,7 @@
       },
       {
         "id": "power-apps-engineering",
+        "organizationId": "ltm",
         "organization": "LTM",
         "businessUnit": "Microsoft Business Unit (MSBU)",
         "location": "Mumbai, IN",
@@ -134,6 +147,7 @@
       },
       {
         "id": "graduate-engineer-trainee",
+        "organizationId": "ltm",
         "organization": "LTM",
         "businessUnit": "Graduate Training Program",
         "location": "Mumbai, IN",
@@ -1319,7 +1333,7 @@
         "neon",
         "cloudflare"
       ],
-      "content": "Altaj Virani's portfolio is a high-performance web platform built with React, Vite, Tailwind CSS, TypeScript, and serverless edge APIs on Vercel backed by Neon PostgreSQL. It features: (1) An intelligent AI Twin grounded in Altaj's verified engineering experience; (2) A bi-directional version engine supporting live snapshot rollbacks and LCS diffing; (3) An OAuth 2.0 PKCE-authenticated Model Context Protocol (MCP) server at /api/mcp exposing administration tools over JSON-RPC 2.0; (4) Cloudflare Turnstile bot defense; and (5) Strict cryptographic session validation."
+      "content": "Altaj Virani's portfolio is a high-performance web platform built with React, Vite, Tailwind CSS, TypeScript, and serverless edge APIs on Vercel backed by Neon PostgreSQL. It features: (1) A Profile-Grounded AI Twin grounded in Altaj's verified engineering experience and canonical resume; (2) A bi-directional version engine supporting PR-style persistent drafts, live snapshot rollbacks, and LCS diffing; (3) An OAuth 2.0 PKCE-authenticated Model Context Protocol (MCP) server at /api/mcp exposing administration tools over JSON-RPC 2.0; (4) Cloudflare Turnstile bot defense; and (5) Strict cryptographic session validation."
     }
   ],
   "contact": {
@@ -1336,10 +1350,7 @@
       }
     },
     "deliveryChannels": [
-      "resend",
-      "smtp",
-      "formsubmit",
-      "inbox-queue"
+      "client-direct"
     ],
     "webmailClients": [
       {
@@ -1358,7 +1369,7 @@
         "id": "outlook",
         "name": "Outlook",
         "subtitle": "Office 365",
-        "composeUrlTemplate": "https://outlook.office.com/mail/deeplink/compose?to={to}&subject={subject}&body={body}"
+        "composeUrlTemplate": "https://outlook.live.com/mail/0/deeplink/compose?to={to}&subject={subject}&body={body}"
       },
       {
         "id": "yahoo",
@@ -1371,39 +1382,38 @@
   "assets": [
     "altaj-virani-profile.png",
     "monogram-badge.png",
+    "ltm-logo.svg",
     "altaj-virani-resume.pdf",
     "altaj-virani-resume.md",
-    "open-to-work-banner.png",
+    "platform-architecture-workflow.png",
     "project-autoqa-ai.jpg",
     "project-autoqagen.jpg",
     "project-nivesh.jpg",
-    "project-snapwright.jpg",
-    "power-apps-engineering-overview.png",
-    "power-apps-and-azure-networking-overview.png"
+    "project-snapwright.jpg"
   ],
   "chatbot": {
     "suggestedQueries": [
-      "How did Altaj cut Key Vault calls 35x in Azure Container Apps?",
-      "What is Altaj’s role with enterprise agentic AI and Model Context Protocol (MCP)?",
-      "Tell me about his SnapWright VS Code extension",
-      "Explain his Nivesh startup crowdfunding platform",
-      "How did he diagnose and eliminate 2,640 monthly OOM errors?",
-      "Summarize his IEEE research paper on T5 question answering"
+      "How did Altaj cut Key Vault calls 35x?",
+      "What is Altaj’s role with agentic AI and MCP?",
+      "What awards has Altaj won?",
+      "Tell me about SnapWright VS Code extension",
+      "Summarize his IEEE research and AutoQA AI",
+      "What is his education & Azure certification stack?"
     ],
     "welcomeMessage": {
-      "content": "Hello! I am Altaj Virani's AI Representative, augmented directly with his verified public resume (altaj-virani-resume.pdf).\\n\\nAsk me anything about his enterprise agentic AI architectures (MCP toolkits), high-scale Azure cloud optimizations (35x Key Vault reduction, zero-OOM compute), his published SnapWright VS Code extension, Nivesh crowdfunding app, or his IEEE publication!",
+      "content": "Hi! I am Altaj Virani's AI Twin, grounded directly in his canonical profile and resume documents.\n\nAsk me anything about enterprise agentic AI, Model Context Protocol (MCP), Azure Container Apps optimization, SnapWright, Nivesh, IEEE research, awards, or engineering experience.",
       "sources": [
         "altaj-virani-resume.pdf"
       ]
     },
     "resetMessage": {
-      "content": "Conversation reset. Ask any question about Altaj Virani's enterprise AI engineering, MCP toolkits, or Azure cloud systems.",
+      "content": "Conversation reset. Ask any question about Altaj Virani's enterprise AI engineering, MCP toolkits, projects, awards, or Azure cloud systems.",
       "sources": [
         "altaj-virani-resume.pdf"
       ]
     },
     "fallback": {
-      "intro": "Based on Altaj Virani's verified resume documents:\\n\\n",
+      "intro": "Based on Altaj Virani's verified resume documents:\n\n",
       "sourceDefaults": [
         "altaj-virani-resume.pdf"
       ],
@@ -1414,7 +1424,7 @@
             "vscode",
             "pagefactory"
           ],
-          "content": "• **SnapWright**: An open-source Visual Studio Code extension published on the official marketplace (`altajvirani.snapwright`).\\n• **Architecture**: Implements an automated PageFactory and Page Object Model (POM) pattern generator for web test suites, featuring smart class-name detection and import consolidation to eliminate memory leaks.\\n• **Adoption**: Led the migration of internal Copilot Studio automation frameworks to adopt SnapWright, significantly improving pipeline efficiency."
+          "content": "- **SnapWright**: An open-source Visual Studio Code extension published on the official marketplace (`altajvirani.snapwright`).\n- **Architecture**: Implements an automated PageFactory and Page Object Model (POM) pattern generator for web test suites, featuring smart class-name detection and import consolidation to eliminate memory leaks.\n- **Adoption**: Led the migration of internal Copilot Studio automation frameworks to adopt SnapWright, significantly improving pipeline efficiency."
         },
         {
           "matchTerms": [
@@ -1422,7 +1432,7 @@
             "crowdfunding",
             "startup"
           ],
-          "content": "• **Nivesh**: An open-source Android mobile application designed to democratize venture seed capital and startup crowdfunding.\\n• **Capabilities**: Connects early-stage startup founders with micro-investors through transparent equity tracking, real-time fundraising metrics, and milestone dashboards.\\n• **Stack**: Built with native Android Java, Material Design UI, REST APIs, and Firebase."
+          "content": "- **Nivesh**: An open-source Android mobile application designed to democratize venture seed capital and startup crowdfunding.\n- **Capabilities**: Connects early-stage startup founders with micro-investors through transparent equity tracking, real-time fundraising metrics, and milestone dashboards.\n- **Stack**: Built with native Android Java, Material Design UI, REST APIs, and Firebase."
         },
         {
           "matchTerms": [
@@ -1430,14 +1440,14 @@
             "35x",
             "cache"
           ],
-          "content": "• **Azure Key Vault Caching**: Cut calls 35× (from 2,807 down to 79/day) by replacing repeated certificate downloads with a shared 12-hour cache across three .NET services on Azure Container Apps.\\n• **Reliability**: Eliminated ~13% failed lookups and enforced strict TLS validation with 16 unit tests."
+          "content": "- **Azure Key Vault Caching**: Cut calls 35× (from 2,807 down to 79/day) by replacing repeated certificate downloads with a shared 12-hour cache across three .NET services on Azure Container Apps.\n- **Reliability**: Eliminated ~13% failed lookups and enforced strict TLS validation with 16 unit tests."
         },
         {
           "matchTerms": [
             "mcp",
             "agent"
           ],
-          "content": "• **Enterprise Agentic AI Platform**: Led cross-team adoption of an enterprise agentic operations platform across engineering tracks.\\n• **Model Context Protocol (MCP)**: Co-developed custom MCP server toolkits and domain agents enabling specialized agents to call integrated operational tools."
+          "content": "- **Enterprise Agentic AI Platform**: Led cross-team adoption of an enterprise agentic operations platform across engineering tracks.\n- **Model Context Protocol (MCP)**: Co-developed custom MCP server toolkits and domain agents enabling specialized agents to call integrated operational tools."
         },
         {
           "matchTerms": [
@@ -1445,7 +1455,7 @@
             "memory",
             "kql"
           ],
-          "content": "• **Root-Cause Analysis**: Diagnosed 2,640 monthly OOM errors in Azure Container Apps via KQL and Application Insights, uncovering .NET runtime limits (780 MB cap).\\n• **Compute Migration**: Drove migration to dedicated auto-scaling compute, sustaining zero errors thereafter."
+          "content": "- **Root-Cause Analysis**: Diagnosed 2,640 monthly OOM errors in Azure Container Apps via KQL and Application Insights, uncovering .NET runtime limits (768 MB cap).\n- **Compute Migration**: Drove migration to dedicated auto-scaling compute, sustaining zero errors thereafter."
         },
         {
           "matchTerms": [
@@ -1454,11 +1464,11 @@
             "t5",
             "publication"
           ],
-          "content": "• **IEEE ICSCSS (2023) Paper**: 'Automatic Question Answer Generation using T5 and NLP'.\\n• Combines Google's T5 model with Named Entity Recognition, POS tagging, and Sense2Vec for automated question synthesis and distractor generation."
+          "content": "- **IEEE ICSCSS (2023) Paper**: 'Automatic Question Answer Generation using T5 and NLP'.\n- Combines Google's T5 model with Named Entity Recognition, POS tagging, and Sense2Vec for automated question synthesis and distractor generation."
         },
         {
           "matchTerms": [],
-          "content": "• **Profile**: Software Engineer focused on Azure AI and agentic systems.\\n• **Core Strengths**: Model Context Protocol (MCP), enterprise agent orchestration, hybrid RAG, high-scale Azure cloud infrastructure, SnapWright VS Code extension, and Nivesh mobile platform."
+          "content": "- **Profile**: Software Engineer focused on Azure AI and agentic systems.\n- **Core Strengths**: Model Context Protocol (MCP), enterprise agent orchestration, hybrid RAG, high-scale Azure cloud infrastructure, SnapWright VS Code extension, and Nivesh mobile platform."
         }
       ]
     }
@@ -1488,6 +1498,7 @@
   },
   "profile": {
     "name": "Altaj Virani",
+    "jobTitle": "Azure AI & Agentic Systems Engineer",
     "badge": "Azure AI Engineer • AI Platforms & Solutions",
     "headline": "Building Intelligent Platforms & Scalable Cloud Systems",
     "subhead": "Software Engineer focused on agentic AI platforms, cloud reliability, and distributed systems—turning LLM orchestration, telemetry diagnostics, and automation into production impact.",
@@ -1503,6 +1514,13 @@
       "organization": "LTM (MSFT BU)",
       "location": "Mumbai, India"
     },
+    "knowsAbout": [
+      "Azure AI",
+      "Model Context Protocol",
+      "Agentic AI",
+      "TypeScript",
+      "Cloud Architecture"
+    ],
     "quickActions": [
       {
         "label": "Explore Experience",
@@ -1539,11 +1557,20 @@
   },
   "footer": {
     "copyright": "© 2026 Altaj Virani. Grounded in verified engineering experience.",
-    "tagline": "Designed & engineered with paper-craft tactility, interactive systems diagrams, and a resume-grounded AI Twin.",
+    "tagline": "Designed & engineered with paper-craft tactility, interactive systems diagrams, and a grounded AI Twin.",
+    "legalLinks": [
+      {
+        "label": "Privacy Policy",
+        "href": "/privacy"
+      },
+      {
+        "label": "Terms of Service",
+        "href": "/terms"
+      }
+    ],
     "stampFeature": {
       "label": "Leave Stamp",
       "enabled": true
-    },
-    "botBadge": "Cloudflare Turnstile Active • Bot Defense"
+    }
   }
 }

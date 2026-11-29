@@ -9,3 +9,4 @@ coverage/
 .local/
 /r*-*.png
 .vercel
+preflight.yml

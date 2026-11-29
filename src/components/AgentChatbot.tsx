@@ -237,17 +237,13 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
             <div className="text-sm font-bold text-[#18181B] font-display flex items-center gap-2 flex-wrap">
               <span>Altaj AI Twin</span>
               <span className="text-[10px] font-mono text-[#047857] px-2 py-0.5 rounded-md bg-[#D1FAE5] border border-[#6EE7B7] font-bold">
-                Agent Grounded
-              </span>
-              <span className="hidden sm:inline-flex items-center gap-1 text-[10px] font-mono text-[#15803D] px-2 py-0.5 rounded-md bg-[#F0FDF4] border border-[#86EFAC] font-bold">
-                <Shield className="w-2.5 h-2.5 text-[#16A34A]" />
-                Cloudflare Protected
+                Profile-Grounded
               </span>
             </div>
             <div className="text-[11px] text-[#52525B] font-mono truncate">
               Sources:{" "}
               <span className="text-[#2563EB] font-semibold">
-                altaj-virani-resume.pdf
+                altaj-virani-resume
               </span>{" "}
               (
               <span className="text-[#047857] font-semibold">

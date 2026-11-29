@@ -13,10 +13,22 @@ import { ShortcutPalette } from "./components/ShortcutPalette.tsx";
 import { Footer } from "./components/Footer.tsx";
 import { Bot, Command } from "lucide-react";
 import { AdminPage } from "./components/AdminPage.tsx";
+import { LegalPage } from "./components/LegalPage.tsx";
 
 export default function App() {
-  if (window.location.pathname === "/admin") {
+  const pathname = window.location.pathname.replace(/\/+$/, "") || "/";
+
+  if (pathname === "/admin") {
     return <AdminPage />;
+  }
+  if (pathname === "/privacy") {
+    return <LegalPage mode="privacy" />;
+  }
+  if (pathname === "/terms") {
+    return <LegalPage mode="terms" />;
+  }
+  if (pathname !== "/" && pathname !== "/index.html") {
+    return <LegalPage mode="not-found" />;
   }
 
   const [isChatModalOpen, setIsChatModalOpen] = useState(false);

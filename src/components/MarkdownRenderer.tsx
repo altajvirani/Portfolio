@@ -1,7 +1,8 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Check, Copy } from "lucide-react";
+import { normalizeChatMarkdown } from "../utils/portfolioHelpers.ts";
 
 interface MarkdownRendererProps {
   content: string;
@@ -68,6 +69,11 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
   content,
   className = "",
 }) => {
+  const normalizedContent = useMemo(
+    () => normalizeChatMarkdown(content),
+    [content],
+  );
+
   return (
     <div className={`markdown-body text-[#27272A] leading-relaxed ${className}`}>
       <ReactMarkdown
@@ -177,7 +183,7 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
           hr: ({ node, ...props }) => <hr className="my-3 border-t border-[#DCD5C9]" {...props} />,
         }}
       >
-        {content}
+        {normalizedContent}
       </ReactMarkdown>
     </div>
   );

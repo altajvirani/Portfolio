@@ -1,14 +1,14 @@
 # Altaj Virani — AI Systems Engineering Portfolio & Unified Intelligence Platform
 
 [![Vercel Deployment](https://img.shields.io/badge/Vercel-Production%20Live-black?style=flat&logo=vercel)](https://altajvirani.vercel.app)
-[![React 19](https://img.shields.io/badge/React-19.0-61DAFB?style=flat&logo=react)](https://react.dev)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?style=flat&logo=typescript)](https://www.typescriptlang.org)
+[![React 19](https://img.shields.io/badge/React-19-61DAFB?style=flat&logo=react)](https://react.dev)
+[![TypeScript](https://img.shields.io/badge/TypeScript-7.0-3178C6?style=flat&logo=typescript)](https://www.typescriptlang.org)
 [![Neon Postgres](https://img.shields.io/badge/Neon-PostgreSQL-00E599?style=flat&logo=postgresql)](https://neon.tech)
-[![Gemini 2.5](https://img.shields.io/badge/Google%20Gemini-2.5%20Flash-4285F4?style=flat&logo=google)](https://deepmind.google/technologies/gemini)
-[![Model Context Protocol](https://img.shields.io/badge/MCP-Standard%20%26%20HTTP-7C3AED?style=flat)](https://modelcontextprotocol.io)
+[![Google Gemini](https://img.shields.io/badge/Google%20Gemini-AI%20Twin-4285F4?style=flat&logo=google)](https://deepmind.google/technologies/gemini)
+[![Model Context Protocol](https://img.shields.io/badge/MCP-Stdio%20%26%20HTTP-7C3AED?style=flat)](https://modelcontextprotocol.io)
 [![Cloudflare Turnstile](https://img.shields.io/badge/Cloudflare-Turnstile%20Defense-F38020?style=flat&logo=cloudflare)](https://www.cloudflare.com)
 
-A high-performance personal portfolio, interactive systems engineering playground, and intelligent datastore platform for **Altaj Virani** (Azure AI Engineer). Built with a tactile, skeuomorphic papercraft aesthetic, the platform features an anti-hallucination Grounded AI Twin, a Git/PR-style version control engine with persistent working drafts in Neon PostgreSQL, a Myers LCS diff analyzer with 1-line AI executive summaries, and dual-transport Model Context Protocol (MCP) servers.
+A personal portfolio, interactive systems engineering showcase, and grounded intelligence platform for **Altaj Virani** (Azure AI & Agentic Systems Engineer). Built with a tactile, skeuomorphic papercraft aesthetic, the platform features a Profile-Grounded AI Twin, a Git/PR-style version control engine with persistent working drafts in Neon PostgreSQL, a Myers LCS diff analyzer with 1-line AI executive summaries, and dual-transport Model Context Protocol (MCP) servers.
 
 ---
 
@@ -19,22 +19,22 @@ A high-performance personal portfolio, interactive systems engineering playgroun
 ```mermaid
 flowchart TD
     subgraph UI ["Public Portfolio Client"]
-        Client["Interactive Papercraft UI<br/>• 3D Particle Hero Canvas<br/>• Web Audio Synthesizer<br/>• Decoupled Static Presentation"]
+        Client["Interactive Papercraft UI<br/>• 3D Origami Hero Canvas<br/>• Organization-Grouped Timeline<br/>• Decoupled Static Presentation"]
     end
 
     subgraph Security ["Edge Defense & Access Control"]
-        Turnstile["Cloudflare Turnstile Bot Defense"]
+        Turnstile["Cloudflare Turnstile & Edge Headers<br/>• Strict CSP & Referrer Policies<br/>• Origin & Rate-Limit Guards"]
         OAuth["Google OAuth 2.0 (PKCE)<br/>• CSRF Token Guard<br/>• 2-Account Whitelist"]
     end
 
     subgraph Entrypoints ["Application Entrypoints"]
-        Twin["Grounded AI Twin (/api/chat)<br/>• Gemini 2.5 Flash LLM<br/>• Strict Anti-Hallucination"]
-        Admin["Admin Studio (/api/admin/*)<br/>• Monaco VS Code Deck<br/>• Synchronized GFM Markdown Preview"]
-        MCP["Dual-Transport MCP (/api/mcp & Stdio)<br/>• 13+ Granular Management Tools"]
+        Twin["Grounded AI Twin (/api/chat)<br/>• Google Gemini LLM Engine<br/>• Strict Anti-Hallucination"]
+        Admin["Admin Studio (/admin & /api/admin/*)<br/>• Monaco VS Code Deck<br/>• Synchronized GFM Markdown Preview"]
+        MCP["Dual-Transport MCP (/api/mcp & Stdio)<br/>• 14 HTTP Tools / 17 Stdio Tools"]
     end
 
     subgraph Engine ["Agent Grounding & Version Engine"]
-        Ingestion["Multi-Tier Document Ingestion<br/>(FlowCV PDF/DOCX → AST → Canonical GFM)"]
+        Ingestion["Multi-Tier Document Ingestion<br/>(PDF / Markdown → AST → Canonical GFM)"]
         Diff["Myers LCS Line Diff Analyzer<br/>& 1-Line AI Executive Summaries"]
         Branching["Git / PR-Style Versioning<br/>(Base Version Lineage & Working Drafts)"]
     end
@@ -42,7 +42,7 @@ flowchart TD
     subgraph Database ["Neon Serverless PostgreSQL"]
         Versions[("document_versions<br/>(Immutable Snapshots)")]
         Drafts[("document_drafts<br/>(Working Drafts Layer)")]
-        Audit[("document_audit_log<br/>(Cryptographic Audit Trail)")]
+        Audit[("document_audit_log<br/>(Audit Trail)")]
     end
 
     Client --> Turnstile
@@ -64,70 +64,70 @@ flowchart TD
 
 ## Core System Capabilities
 
-### 1. Tactile Skeuomorphic Frontend & Audio Engine
-* **Papercraft & Airmail Visual Identity**: Tactile paper textures (`paper-grain`), precision cobalt grid overlays, airmail borders, skeuomorphic stamp buttons, and smooth micro-interactions powered by Motion (Framer Motion).
-* **Interactive 3D Hero Canvas**: Custom Three.js particle sphere and reactive audio-visual canvas responding to mouse movements and user interactions.
-* **Web Audio Synthesis**: Built-in sound synthesis engine generating bespoke tactile clicks, mechanical typewriter taps, retro hums, and UI feedback without external audio assets.
-* **Responsive Architecture**: Multi-device support across mobile (<640px), tablet (640px–1024px), and desktop (>1024px) viewports with uniform 2×2 touch grids and isolated Monaco code editor canvases.
+### 1. Tactile Skeuomorphic Frontend
+* **Papercraft & Airmail Visual Identity**: Tactile paper textures (`paper-grain`), precision cobalt grid overlays, airmail borders, skeuomorphic stamp controls, and micro-interactions powered by Motion.
+* **Interactive 3D Hero Canvas**: Custom Three.js origami particle scene in [`HeroOrigamiCanvas.tsx`](./src/components/HeroOrigamiCanvas.tsx) responding smoothly to pointer motion.
+* **Organization-Grouped Timeline & Responsive Controls**: Career chapters grouped under organization mastheads (`LTM`) with role progression indicators, sticky navigation tracks, glassmorphic horizontal scroll vignettes, portal-positioned hover tooltips ([`HoverPopup.tsx`](./src/components/HoverPopup.tsx)), and progressive list disclosure.
+* **Legal, Compliance & Error Routes**: Dedicated `/privacy`, `/terms` ([`LegalPage.tsx`](./src/components/LegalPage.tsx)), and custom `404` fallback handling, paired with Schema.org JSON-LD metadata, Open Graph cards, `robots.txt`, `sitemap.xml`, and `llms.txt`.
 
-### 2. Grounded AI Twin Assistant
-* **Strict Anti-Hallucination Grounding**: Operates without speculative extrapolation—strictly constrained to verified engineering records and canonical resume documents.
-* **Gemini 2.5 Flash Engine**: Streaming completions with structured citation markers and fallback resilience.
-* **Context Preservation**: Multi-turn conversation memory with automatic context compaction and deterministic session boundaries.
+### 2. Profile-Grounded AI Twin Assistant
+* **Strict Anti-Hallucination Grounding**: Constrained strictly to verified engineering records and canonical resume Markdown loaded from the active version store.
+* **Gemini Inference & Caching**: Powered by the Google Gemini API (`@google/genai`) with intent classification ([`intentClassifier.ts`](./api/_lib/intentClassifier.ts)), cached common answers ([`responseCache.ts`](./api/_lib/responseCache.ts)), SHA-256 IP rate limiting ([`chatRateLimit.ts`](./api/_lib/chatRateLimit.ts)), and bounded conversation memory ([`chatMemory.ts`](./api/_lib/chatMemory.ts)).
 
 ### 3. Agent Grounding Engine
 * **3-Tier Document Ingestion**:
-  1. *Binary & MIME Validation*: Validates file size, integrity, and headers.
-  2. *Deterministic AST Extraction*: Parses PDFs and DOCX files verbatim, capturing all 19 verified hyperlinks, project references, and metrics.
-  3. *Gemini Multimodal Verification*: LLM static check ensuring zero-hallucination parity between uploaded artifacts and generated Markdown.
-* **Myers LCS Line Diff Engine**: Fast diff computation providing side-by-side split and unified inline diff views.
-* **1-Line AI Executive Summaries**: Generates high-level summaries of changes between historical snapshots.
+  1. *Binary & Text Extraction*: Parses uploaded PDFs (`pdf-parse`) and Markdown documents while extracting verified embedded hyperlinks.
+  2. *Canonical Formatting*: Standardizes Markdown cleanly via Prettier.
+  3. *Multimodal Gemini Verification*: Cross-checks PDF page visuals against extracted text and links for verbatim fidelity.
+* **Myers LCS Line Diff Engine**: Computes side-by-side split and unified inline diffs via [`diffEngine.ts`](./api/_lib/diffEngine.ts).
+* **1-Line AI Executive Summaries**: Generates concise summaries describing diffs between revision snapshots.
 
 ### 4. Git / PR-Style Versioning & Draft Engine
-* **Parent Lineage (`base_version`)**: Every version records its parent snapshot, enabling branching off any historical version (`v1`, `v2`, etc.).
-* **Persistent Neon PostgreSQL Draft Layer**: In-progress edits are persisted in the `document_drafts` table by admin email, decoupled from published snapshots.
+* **Parent Lineage (`base_version`)**: Tracks parent snapshot lineage across `resume` and `portfolio` versions.
+* **Persistent Neon PostgreSQL Draft Layer**: Stores per-admin working edits in `document_drafts`, isolated from published versions.
 * **Staged Lifecycle**:
-  - `Save Draft`: Persists working copy to database without publishing.
-  - `Discard Draft`: Rolls back working copy to the base version.
+  - `Save Draft`: Persists work-in-progress edits to the draft table.
+  - `Discard Draft`: Resets the working copy back to its base snapshot.
   - `Commit (PR)`: Creates an immutable snapshot in `document_versions` (`is_active: false` by default).
   - `Publish Live`: Promotes a revision snapshot to live active ground truth.
-* **Bi-Directional Checkouts**: Instant rollback and fast-forward switches between historical versions.
+* **Bi-Directional Checkouts**: Supports rollback and fast-forward activation across historical versions.
 
-### 5. Two-Account Security Guard & Audit Trail
-* **Strict Whitelist**: Administrative writes are restricted exclusively to authorized emails configured in the `ADMIN_GOOGLE_EMAILS` environment variable.
-* **Google OAuth 2.0 PKCE**: Sealed behind Google SSO with cryptographic CSRF cookies (`admin_csrf`) and domain restrictions.
-* **Audit Trail**: Every mutation is logged in `document_audit_log` with timestamp, actor email, IP address, and JSONB payload details.
+### 5. Two-Account Security Guard & Defense-in-Depth
+* **Strict Whitelist & Google OAuth 2.0 PKCE**: Administrative mutations in `/admin` and `/api/mcp` are restricted to allowlisted accounts configured in `ADMIN_GOOGLE_EMAILS`, verified with HTTP-only session cookies and cryptographic CSRF tokens (`admin_csrf`).
+* **Audit Trail**: Every administrative and MCP mutation is recorded in `document_audit_log` with document type, action, version transition, actor email, AI summary, JSONB details, and timestamp.
+* **Edge Bot Protection & Security Headers**: Cloudflare Turnstile protects contact and public verification workflows ([`botProtection.ts`](./api/_lib/botProtection.ts)), while [`vercel.json`](./vercel.json) and [`server.ts`](./server.ts) enforce strict CSP, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `X-Frame-Options`, and `Permissions-Policy`.
 
 ### 6. Dual-Transport Model Context Protocol (MCP)
-Supports both local stdio and remote HTTP JSON-RPC transports:
-* **Stdio Server**: `tsx api/_lib/mcpServer.ts`
-* **HTTP Endpoint**: `/api/mcp` (remote SSE/POST JSON-RPC 2.0)
+Supports both local stdio and remote HTTP JSON-RPC 2.0 transports:
+* **Stdio Server**: `npm run mcp` (`tsx api/_lib/mcpServer.ts`) — exposes **17 tools**.
+* **HTTP Endpoint**: `/api/mcp` (`api/_lib/mcpHttpHandler.ts`) — exposes **14 tools**.
 * **Registered Tools**:
+  - `authenticate_portfolio`
   - `get_active_document`
+  - `list_versions`
+  - `get_version`
   - `get_draft`
   - `save_draft`
   - `discard_draft`
   - `commit_revision`
   - `publish_revision`
-  - `list_versions`
-  - `get_version`
+  - `save_version`
+  - `switch_version`
   - `diff_versions`
-  - `rollback_version`
-  - `inspect_audit_logs`
-  - `search_document_history`
-  - `get_grounding_document`
-
-### 7. Cloudflare Turnstile Bot Defense
-* Integrated Cloudflare Turnstile verification guards contact forms and public endpoints against automated scrapers and bot traffic.
+  - `delete_version`
+  - `get_audit_log`
+  - `get_portfolio_datastore` *(Stdio)*
+  - `update_portfolio_datastore` *(Stdio)*
+  - `logout_portfolio` *(Stdio)*
 
 ---
 
 ## Data Boundary Policy
 
 > [!NOTE]
-> **Decoupled Architecture**: The public-facing portfolio components (`HeroSection`, `Experience`, `ProjectsResearch`, etc.) import static TypeScript data from [`src/data/portfolioData.ts`](./src/data/portfolioData.ts) and [`src/data/skillsData.tsx`](./src/data/skillsData.tsx).
-> 
-> The admin datastore and versioning engine operate independently. Changes made in the admin command center or via MCP update the database and AI Twin grounding documents, but do not directly interpolate into the live portfolio presentation until explicitly instructed.
+> **Decoupled Architecture**: The public-facing portfolio components ([`Hero.tsx`](./src/components/Hero.tsx), [`Experience.tsx`](./src/components/Experience.tsx), [`ProjectsResearch.tsx`](./src/components/ProjectsResearch.tsx), [`SkillsSection.tsx`](./src/components/SkillsSection.tsx), [`AwardsEducation.tsx`](./src/components/AwardsEducation.tsx)) import typed static data from [`src/data/portfolioData.ts`](./src/data/portfolioData.ts) and [`src/data/skillsData.tsx`](./src/data/skillsData.tsx).
+>
+> [`src/data/applicationDataStore.json`](./src/data/applicationDataStore.json), Neon PostgreSQL version snapshots, and [`public/assets/altaj-virani-resume.md`](./public/assets/altaj-virani-resume.md) power the Admin Studio, MCP tools, and AI Twin grounding without mutating the public UI presentation layer.
 
 ---
 
@@ -135,36 +135,67 @@ Supports both local stdio and remote HTTP JSON-RPC transports:
 
 ```text
 ai-portfolio/
-├── api/                          # Vercel Serverless Functions
-│   ├── _lib/                     # Core Backend Engine
-│   │   ├── adminAuth.ts          # OAuth 2.0, CSRF & 2-Account Mutation Guard
-│   │   ├── db.ts                 # Neon PostgreSQL Connection Pool
+├── api/                          # Vercel Serverless Functions & Backend Logic
+│   ├── _lib/                     # Core Engine Modules
+│   │   ├── adminAuth.ts          # Google OAuth 2.0, CSRF & Admin API Routing
+│   │   ├── adminStore.ts         # Neon PostgreSQL / Local Admin Document Store
+│   │   ├── apiAdapter.ts         # HTTP Request/Response Normalization Adapter
+│   │   ├── botProtection.ts      # Turnstile Verification, Security Headers & Threat Filtering
+│   │   ├── chatApi.ts            # Chat Origin Check, Rate Limiting & Response Handler
+│   │   ├── chatMemory.ts         # Persistent Conversation History (Neon / Local)
+│   │   ├── chatRateLimit.ts      # Sliding-Window Rate Limiter
+│   │   ├── contactHandler.ts     # Contact Payload Validation & Webmail URL Builder
 │   │   ├── diffEngine.ts         # Myers LCS Side-by-Side & Unified Diff Engine
-│   │   ├── mcpHttpHandler.ts     # HTTP JSON-RPC MCP Server Handler
+│   │   ├── groundingEngine.ts    # Grounded Gemini AI Twin Execution Pipeline
+│   │   ├── intentClassifier.ts   # Query Intent & Guardrail Classifier
+│   │   ├── mcpHttpHandler.ts     # HTTP JSON-RPC 2.0 MCP Transport Handler
 │   │   ├── mcpServer.ts          # Stdio Model Context Protocol Server
-│   │   ├── resumeValidator.ts    # 3-Tier Document Validation & AI Summaries
-│   │   ├── turnstile.ts          # Cloudflare Turnstile Verification Helper
-│   │   └── versionEngine.ts      # Git/PR Branching & Working Drafts Engine
-│   ├── admin/                    # Admin REST Endpoints (Versions, Drafts, Audit)
-│   ├── auth/                     # Google OAuth Login, Callback & Logout
-│   ├── chat/                     # Grounded Gemini AI Twin Streaming API
-│   ├── contact/                  # Contact Submission with Turnstile Verification
-│   └── mcp/                      # HTTP MCP Endpoint
-├── public/                       # Static Assets & Documents
-│   ├── assets/                   # Architecture Diagrams, Icons & FlowCV Documents
-│   └── favicon.svg               # Vector Branding
-├── src/                          # React 19 Frontend
-│   ├── components/               # UI Components
-│   │   ├── AdminPage.tsx         # Unified Command Center & Monaco Studio
-│   │   ├── Experience.tsx        # Career Journey & Timeline
-│   │   ├── HeroSection.tsx       # 3D Interactive Hero Canvas
-│   │   ├── ProjectsResearch.tsx  # Interactive Research & Project Carousels
-│   │   ├── TactileUI.tsx         # Skeuomorphic Spinners, Skeletons & Modals
-│   │   └── TurnstileWidget.tsx   # Cloudflare Turnstile Verification Widget
-│   ├── data/                     # Application Datastore Seed & Portfolio Data
+│   │   ├── ragEngine.ts          # Deprecated Compatibility Alias → groundingEngine.ts
+│   │   ├── responseCache.ts      # Cached Responses for Common Portfolio Queries
+│   │   ├── resumeValidator.ts    # PDF/Markdown Extraction, Prettier Format & AI Summaries
+│   │   └── versionEngine.ts      # Git/PR Branching, Working Drafts & Audit Trail
+│   ├── admin/
+│   │   ├── data.ts               # Portfolio Datastore API Endpoint
+│   │   └── versions.ts           # Versions, Drafts, Diff & Audit Endpoint
+│   ├── auth/
+│   │   ├── google/
+│   │   │   ├── start.ts          # Google OAuth PKCE Login Initiation
+│   │   │   └── callback.ts       # Google OAuth PKCE Callback Handler
+│   │   ├── logout.ts             # Session Sign-Out Endpoint
+│   │   └── session.ts            # Current Session Verification Endpoint
+│   ├── chat.ts                   # Grounded AI Twin API Endpoint
+│   ├── contact.ts                # Contact Validation API Endpoint
+│   ├── health.ts                 # Health Check API Endpoint
+│   └── mcp.ts                    # Remote HTTP MCP Endpoint
+├── public/                       # Static Assets & Web Standard Files
+│   ├── assets/                   # Portrait, Monogram, LTM Logo, Diagram, Project Art & Resume Files
+│   ├── 404.html                  # Static HTTP 404 Error Page
+│   ├── apple-touch-icon.png      # iOS Home-Screen Icon (180×180)
+│   ├── llms.txt                  # LLM Crawler Guide (llmstxt.org)
+│   ├── manifest.json             # Web App Manifest
+│   ├── robots.txt                # Search Crawler Policy
+│   └── sitemap.xml               # XML Sitemap
+├── scripts/
+│   └── syncVercelEnv.ts          # Vercel Environment Synchronization Helper
+├── src/                          # React 19 + TypeScript Frontend
+│   ├── components/               # UI Components & Route Views
+│   │   ├── AdminPage.tsx         # Admin Command Center & Monaco Studio
+│   │   ├── AgentChatbot.tsx      # Interactive Profile-Grounded AI Twin
+│   │   ├── AwardsEducation.tsx   # Honors, Academic Records & Certifications
+│   │   ├── CloudflareTurnstile.tsx # Cloudflare Turnstile Verification Widget
+│   │   ├── ContactSection.tsx    # Contact Form & Client Webmail Links
+│   │   ├── Experience.tsx        # Organization-Grouped Timeline & Mobile Transit Bar
+│   │   ├── Hero.tsx              # Hero Presentation, 3D Origami Canvas & Portrait Card
+│   │   ├── HoverPopup.tsx        # Portal-Positioned Context Tooltips
+│   │   ├── LegalPage.tsx         # Privacy Policy, Terms of Service & 404 Views
+│   │   ├── ProjectsResearch.tsx  # Interactive Project & Research Case Studies
+│   │   ├── SkillsSection.tsx     # Categorized Skills Matrix & Inspector
+│   │   └── TactileUI.tsx         # Skeuomorphic Spinners & Loading Skeletons
+│   ├── data/                     # Portfolio Data, Skills Matrix & Datastore Seed JSON
+│   ├── utils/                    # UI Helpers & node:test Unit Tests
 │   └── index.css                 # Tailwind CSS 4 & Tactile Papercraft Styles
-├── server.ts                     # Local Express & Vite Development Server
-└── vercel.json                   # Vercel Production Route & Build Configuration
+├── server.ts                     # Local Express + Vite Server
+└── vercel.json                   # Security Headers & Production Rewrites
 ```
 
 ---
@@ -172,9 +203,9 @@ ai-portfolio/
 ## Local Development & Setup
 
 ### Prerequisites
-* **Node.js**: v18.0.0 or higher
-* **npm**: v9.0.0 or higher
-* **PostgreSQL / Neon Account**: For database persistence
+* **Node.js**: v22.0.0+ recommended
+* **npm**: v9.0.0+
+* **PostgreSQL / Neon Account**: Optional locally (falls back to `.local/versions` and `.local/admin-data-store.json` when `DATABASE_URL` is unset), required in production.
 
 ### 1. Installation
 ```bash
@@ -184,20 +215,18 @@ npm install
 ```
 
 ### 2. Environment Configuration
-Create a `.env.local` file in the root directory (never commit this file):
+Copy [`.env.example`](./.env.example) to `.env.local` in the root directory and fill in your credentials (never commit `.env*` secret files):
 
 ```ini
-# Google OAuth 2.0 (Admin Authentication)
+# Google OAuth 2.0 (Admin & MCP Authentication)
 GOOGLE_CLIENT_ID="your-google-client-id"
 GOOGLE_CLIENT_SECRET="your-google-client-secret"
 GOOGLE_REDIRECT_URI="http://localhost:3000/api/auth/google/callback"
 MCP_GOOGLE_REDIRECT_URI="http://127.0.0.1:8787/mcp/oauth/callback"
 ADMIN_GOOGLE_EMAILS="admin@example.com,developer@example.com"
 
-# Application URL
+# Application URL & Contact
 APP_URL="http://localhost:3000"
-
-# Contact Recipient Email
 CONTACT_RECIPIENT_EMAIL="contact@example.com"
 
 # Neon Serverless PostgreSQL Database
@@ -205,15 +234,16 @@ DATABASE_URL="postgres://user:password@ep-sample-pooler.us-east-2.aws.neon.tech/
 
 # Google Gemini API (AI Twin Grounding)
 GEMINI_API_KEY="your-gemini-api-key"
-GEMINI_MODEL="gemini-2.5-flash"
+GEMINI_MODEL="gemini-3.5-flash-lite"
 
 # Cloudflare Turnstile (Bot Defense)
 CLOUDFLARE_TURNSTILE_SITE_KEY="your-turnstile-site-key"
+VITE_CLOUDFLARE_TURNSTILE_SITE_KEY="your-turnstile-site-key"
 CLOUDFLARE_TURNSTILE_SECRET_KEY="your-turnstile-secret-key"
 
 # Rate Limiting & Safety Caps
-CHAT_LIMIT_PER_MINUTE="20"
-CHAT_LIMIT_PER_DAY="150"
+CHAT_LIMIT_PER_MINUTE="15"
+CHAT_LIMIT_PER_DAY="100"
 CHAT_GLOBAL_DAILY_LIMIT="250"
 ```
 
@@ -221,15 +251,14 @@ CHAT_GLOBAL_DAILY_LIMIT="250"
 ```bash
 npm run dev
 ```
-The application will launch at `http://localhost:3000`.
+Launches the Express + Vite server at `http://localhost:3000`.
 
-### 4. Run Model Context Protocol (MCP) Server
-To run the authenticated stdio MCP server for Claude Desktop, Antigravity, or other MCP clients:
+### 4. Run Stdio MCP Server
 ```bash
 npm run mcp
 ```
 
-Configure your MCP client (`claude_desktop_config.json`):
+Sample MCP client configuration:
 ```json
 {
   "mcpServers": {
@@ -244,25 +273,29 @@ Configure your MCP client (`claude_desktop_config.json`):
 
 ---
 
-## Production Deployment & Verification
+## Verification, Launch Readiness & Deployment
 
-### Build Verification
-Before deploying, ensure all TypeScript checks, linting, and bundling pass cleanly:
+### Tests, Type Checking, Build & Preflight
 ```bash
-# TypeScript verification
+# Unit tests (node:test)
+npm test
+
+# TypeScript type verification
 npm run lint
 
-# Production bundle
+# Vite production build
 npm run build
+
+# Launch readiness check via preflight.sh
+preflight scan --ci
 ```
 
 ### Deploying to Vercel
 ```bash
-# Production deployment
-npx vercel --prod
+npx --yes vercel --prod --yes
 ```
 
-Configure environment variables in the Vercel Dashboard under **Project Settings > Environment Variables**:
+Configure production environment variables in Vercel (**Project Settings > Environment Variables**):
 * `DATABASE_URL`
 * `GOOGLE_CLIENT_ID`
 * `GOOGLE_CLIENT_SECRET`
@@ -271,11 +304,12 @@ Configure environment variables in the Vercel Dashboard under **Project Settings
 * `GEMINI_API_KEY`
 * `GEMINI_MODEL`
 * `CLOUDFLARE_TURNSTILE_SITE_KEY`
+* `VITE_CLOUDFLARE_TURNSTILE_SITE_KEY`
 * `CLOUDFLARE_TURNSTILE_SECRET_KEY`
 
 ---
 
 ## License & Security Policy
 
-* **Security**: Administrative mutations are strictly guarded by Google OAuth 2.0 PKCE and allowlist checks. Do not commit `.env` files, production tokens, or credentials.
+* **Security**: Administrative mutations are gated by Google OAuth 2.0 PKCE, CSRF validation, and allowlist verification. Never commit `.env*` secret files, tokens, or credentials.
 * **License**: Private & Proprietary © 2026 Altaj Virani. All Rights Reserved.
