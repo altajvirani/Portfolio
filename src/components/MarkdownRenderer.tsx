@@ -1,8 +1,12 @@
-import React, { useMemo, useState } from "react";
+import React, { Suspense, lazy, useMemo, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Check, Copy } from "lucide-react";
 import { normalizeChatMarkdown } from "../utils/portfolioHelpers.ts";
+
+const MermaidDiagram = lazy(() =>
+  import("./MermaidDiagram").then((mod) => ({ default: mod.MermaidDiagram }))
+);
 
 interface MarkdownRendererProps {
   content: string;
@@ -146,9 +150,22 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
                 children?: React.ReactNode;
               };
               const className = codeProps.className || "";
-              const match = /language-(\w+)/.exec(className);
+              const match = /language-([\w-]+)/i.exec(className);
               const language = match ? match[1] : "";
               const codeString = String(codeProps.children || "").replace(/\n$/, "");
+              if (language.toLowerCase() === "mermaid") {
+                return (
+                  <Suspense
+                    fallback={
+                      <div className="my-2.5 rounded-xl border border-[#DCD5C9] bg-[#FAF8F3] px-4 py-6 text-center text-xs text-[#52525B]">
+                        Loading diagram viewer…
+                      </div>
+                    }
+                  >
+                    <MermaidDiagram code={codeString} />
+                  </Suspense>
+                );
+              }
               return <CodeBlock codeString={codeString} language={language} />;
             }
             return (

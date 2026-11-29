@@ -143,7 +143,9 @@ async function ensureSchema() {
 // Local store helpers for development / fallback
 const localStoreDir = path.join(process.cwd(), ".local", "versions");
 
-async function readLocalVersions(docType: DocumentType): Promise<DocumentVersion[]> {
+async function readLocalVersions(
+  docType: DocumentType,
+): Promise<DocumentVersion[]> {
   try {
     const filePath = path.join(localStoreDir, `${docType}.json`);
     const data = await readFile(filePath, "utf-8");
@@ -153,7 +155,10 @@ async function readLocalVersions(docType: DocumentType): Promise<DocumentVersion
   }
 }
 
-async function writeLocalVersions(docType: DocumentType, versions: DocumentVersion[]) {
+async function writeLocalVersions(
+  docType: DocumentType,
+  versions: DocumentVersion[],
+) {
   await mkdir(localStoreDir, { recursive: true });
   const filePath = path.join(localStoreDir, `${docType}.json`);
   await writeFile(filePath, JSON.stringify(versions, null, 2), "utf-8");
@@ -166,8 +171,14 @@ export async function seedInitialVersionsIfEmpty(): Promise<void> {
   const resumeVersions = await listVersions("resume");
   if (resumeVersions.length === 0) {
     try {
-      const resumeMdPath = path.resolve(process.cwd(), "public/assets/altaj-virani-resume.md");
-      const resumePdfPath = path.resolve(process.cwd(), "public/assets/altaj-virani-resume.pdf");
+      const resumeMdPath = path.resolve(
+        process.cwd(),
+        "public/assets/altaj-virani-resume.md",
+      );
+      const resumePdfPath = path.resolve(
+        process.cwd(),
+        "public/assets/altaj-virani-resume.pdf",
+      );
 
       let markdown = "";
       if (fs.existsSync(resumeMdPath)) {
@@ -215,7 +226,9 @@ export async function seedInitialVersionsIfEmpty(): Promise<void> {
 /**
  * Lists all historical versions of a document type.
  */
-export async function listVersions(docType: DocumentType): Promise<VersionSummaryItem[]> {
+export async function listVersions(
+  docType: DocumentType,
+): Promise<VersionSummaryItem[]> {
   if (usesRemoteStore()) {
     try {
       await ensureSchema();
@@ -228,7 +241,10 @@ export async function listVersions(docType: DocumentType): Promise<VersionSummar
       `;
       return rows.map((r: any) => ({
         version: Number(r.version),
-        baseVersion: r.base_version !== null && r.base_version !== undefined ? Number(r.base_version) : null,
+        baseVersion:
+          r.base_version !== null && r.base_version !== undefined
+            ? Number(r.base_version)
+            : null,
         isActive: Boolean(r.is_active),
         title: r.title,
         rawFileName: r.raw_file_name,
@@ -263,7 +279,9 @@ export async function listVersions(docType: DocumentType): Promise<VersionSummar
 /**
  * Retrieves the currently active version's canonical content.
  */
-export async function getActiveDocument(docType: DocumentType): Promise<DocumentVersion | null> {
+export async function getActiveDocument(
+  docType: DocumentType,
+): Promise<DocumentVersion | null> {
   if (usesRemoteStore()) {
     try {
       await ensureSchema();
@@ -280,7 +298,10 @@ export async function getActiveDocument(docType: DocumentType): Promise<Document
           id: r.id,
           documentType: r.document_type as DocumentType,
           version: Number(r.version),
-          baseVersion: r.base_version !== null && r.base_version !== undefined ? Number(r.base_version) : null,
+          baseVersion:
+            r.base_version !== null && r.base_version !== undefined
+              ? Number(r.base_version)
+              : null,
           isActive: true,
           title: r.title,
           contentText: r.content_text,
@@ -293,7 +314,10 @@ export async function getActiveDocument(docType: DocumentType): Promise<Document
         };
       }
     } catch (err) {
-      console.warn("Remote active doc query failed, falling back to local:", err);
+      console.warn(
+        "Remote active doc query failed, falling back to local:",
+        err,
+      );
     }
   }
 
@@ -305,7 +329,10 @@ export async function getActiveDocument(docType: DocumentType): Promise<Document
 /**
  * Retrieves a specific version by its version number.
  */
-export async function getVersion(docType: DocumentType, versionNum: number): Promise<DocumentVersion | null> {
+export async function getVersion(
+  docType: DocumentType,
+  versionNum: number,
+): Promise<DocumentVersion | null> {
   if (usesRemoteStore()) {
     try {
       await ensureSchema();
@@ -323,7 +350,10 @@ export async function getVersion(docType: DocumentType, versionNum: number): Pro
           id: r.id,
           documentType: r.document_type as DocumentType,
           version: Number(r.version),
-          baseVersion: r.base_version !== null && r.base_version !== undefined ? Number(r.base_version) : null,
+          baseVersion:
+            r.base_version !== null && r.base_version !== undefined
+              ? Number(r.base_version)
+              : null,
           isActive: Boolean(r.is_active),
           title: r.title,
           contentText: r.content_text,
@@ -337,7 +367,10 @@ export async function getVersion(docType: DocumentType, versionNum: number): Pro
         };
       }
     } catch (err) {
-      console.warn("Remote getVersion query failed, falling back to local:", err);
+      console.warn(
+        "Remote getVersion query failed, falling back to local:",
+        err,
+      );
     }
   }
 
@@ -367,9 +400,16 @@ export async function createVersion(
   // Automatically apply canonical formatting (Prettier for Markdown, JSON formatting for datastore)
   if (docType === "resume" || params.mimeType === "text/markdown") {
     params.contentText = await formatMarkdown(params.contentText);
-  } else if (docType === "portfolio" || params.mimeType === "application/json") {
+  } else if (
+    docType === "portfolio" ||
+    params.mimeType === "application/json"
+  ) {
     try {
-      params.contentText = JSON.stringify(JSON.parse(params.contentText), null, 2);
+      params.contentText = JSON.stringify(
+        JSON.parse(params.contentText),
+        null,
+        2,
+      );
     } catch {
       // Keep original text if unparseable
     }
@@ -380,24 +420,35 @@ export async function createVersion(
   const publish = Boolean(params.publishImmediately);
 
   if (currentActive && currentActive.checksum === newChecksum && publish) {
-    throw new Error("This exact file/content is already active. Upload a modified revision.");
+    throw new Error(
+      "This exact file/content is already active. Upload a modified revision.",
+    );
   }
 
   let summary = params.aiSummary;
   if (!summary && params.baseVersion) {
     const baseDoc = await getVersion(docType, params.baseVersion);
     if (baseDoc) {
-      summary = await generate1LineDiffSummary(baseDoc.contentText, params.contentText, docType);
+      summary = await generate1LineDiffSummary(
+        baseDoc.contentText,
+        params.contentText,
+        docType,
+      );
     }
   }
   if (!summary && currentActive) {
-    summary = await generate1LineDiffSummary(currentActive.contentText, params.contentText, docType);
+    summary = await generate1LineDiffSummary(
+      currentActive.contentText,
+      params.contentText,
+      docType,
+    );
   } else if (!summary) {
     summary = `Revision derived from v${params.baseVersion || currentActive?.version || 1}`;
   }
 
   const allVersions = await listVersions(docType);
-  const maxVersion = allVersions.length > 0 ? Math.max(...allVersions.map((v) => v.version)) : 0;
+  const maxVersion =
+    allVersions.length > 0 ? Math.max(...allVersions.map((v) => v.version)) : 0;
   const nextVersion = maxVersion + 1;
 
   if (usesRemoteStore()) {
@@ -412,7 +463,9 @@ export async function createVersion(
       `;
     }
 
-    const rawBytes = params.rawFileBuffer ? `\\x${params.rawFileBuffer.toString("hex")}` : null;
+    const rawBytes = params.rawFileBuffer
+      ? `\\x${params.rawFileBuffer.toString("hex")}`
+      : null;
     const inserted = await sql`
       INSERT INTO document_versions (
         document_type, version, base_version, is_active, title, content_text, raw_file_bytes, raw_file_name, mime_type, checksum, ai_summary, created_by
@@ -436,7 +489,10 @@ export async function createVersion(
       cacheInvalidator?.();
       if (docType === "resume") {
         try {
-          const resumeMdPath = path.resolve(process.cwd(), "public/assets/altaj-virani-resume.md");
+          const resumeMdPath = path.resolve(
+            process.cwd(),
+            "public/assets/altaj-virani-resume.md",
+          );
           fs.writeFileSync(resumeMdPath, params.contentText, "utf-8");
         } catch (e) {
           console.warn("Failed to sync resume markdown to public asset:", e);
@@ -452,7 +508,9 @@ export async function createVersion(
       isActive: publish,
       title: params.title,
       contentText: params.contentText,
-      rawFileBytesBase64: params.rawFileBuffer ? params.rawFileBuffer.toString("base64") : null,
+      rawFileBytesBase64: params.rawFileBuffer
+        ? params.rawFileBuffer.toString("base64")
+        : null,
       rawFileName: params.rawFileName,
       mimeType: params.mimeType,
       checksum: newChecksum,
@@ -464,7 +522,9 @@ export async function createVersion(
 
   // Local storage fallback
   const locals = await readLocalVersions(docType);
-  const updatedLocals = locals.map((v) => (publish ? { ...v, isActive: false } : v));
+  const updatedLocals = locals.map((v) =>
+    publish ? { ...v, isActive: false } : v,
+  );
 
   const newVersionObj: DocumentVersion = {
     id: `local-${nextVersion}`,
@@ -474,7 +534,9 @@ export async function createVersion(
     isActive: publish,
     title: params.title,
     contentText: params.contentText,
-    rawFileBytesBase64: params.rawFileBuffer ? params.rawFileBuffer.toString("base64") : null,
+    rawFileBytesBase64: params.rawFileBuffer
+      ? params.rawFileBuffer.toString("base64")
+      : null,
     rawFileName: params.rawFileName,
     mimeType: params.mimeType,
     checksum: newChecksum,
@@ -499,7 +561,10 @@ export async function createVersion(
     cacheInvalidator?.();
     if (docType === "resume") {
       try {
-        const resumeMdPath = path.resolve(process.cwd(), "public/assets/altaj-virani-resume.md");
+        const resumeMdPath = path.resolve(
+          process.cwd(),
+          "public/assets/altaj-virani-resume.md",
+        );
         fs.writeFileSync(resumeMdPath, params.contentText, "utf-8");
       } catch (e) {
         console.warn("Failed to sync resume markdown to public asset:", e);
@@ -560,7 +625,10 @@ export async function getDraft(
   }
 
   const emailKey = email.replace(/[^a-zA-Z0-9]/g, "_");
-  const draftFile = path.join(localStoreDir, `${docType}-draft-${emailKey}.json`);
+  const draftFile = path.join(
+    localStoreDir,
+    `${docType}-draft-${emailKey}.json`,
+  );
   if (fs.existsSync(draftFile)) {
     try {
       return JSON.parse(fs.readFileSync(draftFile, "utf-8")) as DocumentDraft;
@@ -597,7 +665,11 @@ export async function saveDraft(
   if (!summary) {
     const baseDoc = await getVersion(docType, params.baseVersion);
     if (baseDoc) {
-      summary = await generate1LineDiffSummary(baseDoc.contentText, formatted, docType);
+      summary = await generate1LineDiffSummary(
+        baseDoc.contentText,
+        formatted,
+        docType,
+      );
     }
   }
 
@@ -647,7 +719,10 @@ export async function saveDraft(
   }
 
   const emailKey = email.replace(/[^a-zA-Z0-9]/g, "_");
-  const draftFile = path.join(localStoreDir, `${docType}-draft-${emailKey}.json`);
+  const draftFile = path.join(
+    localStoreDir,
+    `${docType}-draft-${emailKey}.json`,
+  );
   const draftObj: DocumentDraft = {
     id: `local-draft-${Date.now()}`,
     documentType: docType,
@@ -689,7 +764,10 @@ export async function discardDraft(
   }
 
   const emailKey = email.replace(/[^a-zA-Z0-9]/g, "_");
-  const draftFile = path.join(localStoreDir, `${docType}-draft-${emailKey}.json`);
+  const draftFile = path.join(
+    localStoreDir,
+    `${docType}-draft-${emailKey}.json`,
+  );
   if (fs.existsSync(draftFile)) {
     try {
       fs.unlinkSync(draftFile);
@@ -712,10 +790,15 @@ export async function commitDraft(
 ): Promise<DocumentVersion> {
   const draft = await getDraft(docType, params.authorEmail);
   if (!draft) {
-    throw new Error(`No active working draft found to commit for ${params.authorEmail}.`);
+    throw new Error(
+      `No active working draft found to commit for ${params.authorEmail}.`,
+    );
   }
 
-  const commitTitle = params.title || draft.title || `Revision derived from v${draft.baseVersion}`;
+  const commitTitle =
+    params.title ||
+    draft.title ||
+    `Revision derived from v${draft.baseVersion}`;
   const commitSummary = params.summary || draft.aiSummary;
 
   const version = await createVersion(docType, {
@@ -744,7 +827,11 @@ export async function switchVersion(
 ): Promise<{ success: boolean; version: number; aiSummary: string }> {
   const currentActive = await getActiveDocument(docType);
   if (currentActive && currentActive.version === targetVersionNum) {
-    return { success: true, version: targetVersionNum, aiSummary: "Version is already active." };
+    return {
+      success: true,
+      version: targetVersionNum,
+      aiSummary: "Version is already active.",
+    };
   }
 
   const target = await getVersion(docType, targetVersionNum);
@@ -753,7 +840,11 @@ export async function switchVersion(
   }
 
   const aiSummary = currentActive
-    ? await generate1LineDiffSummary(currentActive.contentText, target.contentText, docType)
+    ? await generate1LineDiffSummary(
+        currentActive.contentText,
+        target.contentText,
+        docType,
+      )
     : `Switched to version ${targetVersionNum}`;
 
   if (usesRemoteStore()) {
@@ -778,10 +869,16 @@ export async function switchVersion(
 
     if (docType === "resume") {
       try {
-        const resumeMdPath = path.resolve(process.cwd(), "public/assets/altaj-virani-resume.md");
+        const resumeMdPath = path.resolve(
+          process.cwd(),
+          "public/assets/altaj-virani-resume.md",
+        );
         fs.writeFileSync(resumeMdPath, target.contentText, "utf-8");
       } catch (e) {
-        console.warn("Failed to sync switched resume markdown to public asset:", e);
+        console.warn(
+          "Failed to sync switched resume markdown to public asset:",
+          e,
+        );
       }
     }
 
@@ -807,10 +904,16 @@ export async function switchVersion(
 
   if (docType === "resume") {
     try {
-      const resumeMdPath = path.resolve(process.cwd(), "public/assets/altaj-virani-resume.md");
+      const resumeMdPath = path.resolve(
+        process.cwd(),
+        "public/assets/altaj-virani-resume.md",
+      );
       fs.writeFileSync(resumeMdPath, target.contentText, "utf-8");
     } catch (e) {
-      console.warn("Failed to sync switched resume markdown to public asset:", e);
+      console.warn(
+        "Failed to sync switched resume markdown to public asset:",
+        e,
+      );
     }
   }
 
@@ -831,12 +934,16 @@ export async function deleteVersion(
   }
 
   if (target.isActive) {
-    throw new Error("Cannot delete the active live version. Switch to another version first.");
+    throw new Error(
+      "Cannot delete the active live version. Switch to another version first.",
+    );
   }
 
   const allVersions = await listVersions(docType);
   if (allVersions.length <= 1) {
-    throw new Error("Cannot delete the only remaining version in the repository.");
+    throw new Error(
+      "Cannot delete the only remaining version in the repository.",
+    );
   }
 
   if (usesRemoteStore()) {
@@ -897,7 +1004,11 @@ export async function compareVersions(
   }
 
   const diff = computeMyersDiff(fromDoc.contentText, toDoc.contentText);
-  const aiSummary = await generate1LineDiffSummary(fromDoc.contentText, toDoc.contentText, docType);
+  const aiSummary = await generate1LineDiffSummary(
+    fromDoc.contentText,
+    toDoc.contentText,
+    docType,
+  );
 
   return {
     fromVersion: fromVersionNum,
@@ -1009,7 +1120,10 @@ export async function getAuditLogs(limit = 50): Promise<AuditLogEntry[]> {
         createdAt: new Date(r.created_at).toISOString(),
       }));
     } catch (err) {
-      console.warn("Failed to read remote audit log, falling back to local:", err);
+      console.warn(
+        "Failed to read remote audit log, falling back to local:",
+        err,
+      );
     }
   }
 

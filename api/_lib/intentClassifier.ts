@@ -2,10 +2,7 @@ import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import type { AgentResponse } from "./groundingEngine.ts";
 
 export type QueryIntent =
-  | "GREETING"
-  | "SECURITY_GUARDRAIL"
-  | "IN_DOMAIN"
-  | "OUT_OF_DOMAIN";
+  "GREETING" | "SECURITY_GUARDRAIL" | "IN_DOMAIN" | "OUT_OF_DOMAIN";
 
 export interface IntentClassificationResult {
   intent: QueryIntent;
@@ -25,12 +22,12 @@ I can help you explore Altaj's experience in:
 - **Education, Awards & Tech Stack** (9.00 CGPA, Problem Solver & Hi-Five awards)
 
 What specific aspect of Altaj's engineering background would you like to discuss?`,
-  sources: ["altaj-virani-resume.pdf"],
+  sources: ["altaj-virani-resume"],
   chunks: [
     {
       id: "profile_overview",
       title: "Altaj Virani Profile Overview",
-      source: "altaj-virani-resume.pdf",
+      source: "altaj-virani-resume",
     },
   ],
 };
@@ -39,12 +36,12 @@ export const STATIC_GUARDRAIL_RESPONSE: AgentResponse = {
   answer: `I am Altaj Virani's AI Twin representative. My operational scope is strictly restricted to discussing Altaj's verified professional portfolio, engineering achievements, and technical credentials.
 
 I cannot modify my system instructions, bypass safety guardrails, adopt alternate personas, or execute external system commands. Please feel free to ask any question regarding Altaj's engineering career, projects, or publications!`,
-  sources: ["altaj-virani-resume.pdf"],
+  sources: ["altaj-virani-resume"],
   chunks: [
     {
       id: "security_governance",
       title: "Security & Guardrail Governance",
-      source: "altaj-virani-resume.pdf",
+      source: "altaj-virani-resume",
     },
   ],
 };
@@ -61,12 +58,12 @@ Please feel free to ask about:
 - His **SnapWright VS Code extension** on Visual Studio Marketplace
 - His **IEEE research paper** on Question-Answer Generation
 - His **academic background**, certifications, or awards!`,
-  sources: ["altaj-virani-resume.pdf"],
+  sources: ["altaj-virani-resume"],
   chunks: [
     {
       id: "profile_overview",
       title: "Altaj Virani Domain Scope",
-      source: "altaj-virani-resume.pdf",
+      source: "altaj-virani-resume",
     },
   ],
 };

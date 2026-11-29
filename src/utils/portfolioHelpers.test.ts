@@ -214,4 +214,15 @@ test("normalizeChatMarkdown converts Unicode bullets, isolates lists, and preser
     "| A | 1 |",
   ].join("\n");
   assert.equal(normalizeChatMarkdown(codeAndTableInput), codeAndTableInput);
+
+  const mermaidInput = [
+    "Architecture overview:",
+    "",
+    "```mermaid",
+    "flowchart LR",
+    '  A["User Query"] --> B["Intent Classifier"]',
+    '  B -->|"Resume Query"| C["Grounding Engine"]',
+    "```",
+  ].join("\n");
+  assert.equal(normalizeChatMarkdown(mermaidInput), mermaidInput);
 });

@@ -41,7 +41,7 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
       id: "welcome",
       role: "assistant",
       content: `Hi! I am Altaj Virani's AI Twin, grounded directly in his canonical profile and resume documents.\n\nAsk me anything about enterprise agentic AI, Model Context Protocol (MCP), Azure Container Apps optimization, SnapWright, Nivesh, IEEE research, awards, or engineering experience.`,
-      sources: ["altaj-virani-resume.pdf"],
+      sources: ["altaj-virani-resume"],
       timestamp: new Date().toLocaleTimeString([], {
         hour: "2-digit",
         minute: "2-digit",
@@ -146,7 +146,7 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
         content:
           data.answer ||
           "The AI Twin is momentarily unavailable. Please reach out directly via the Contact section below.",
-        sources: data.sources || ["altaj-virani-resume.pdf"],
+        sources: data.sources || ["altaj-virani-resume"],
         timestamp: new Date().toLocaleTimeString([], {
           hour: "2-digit",
           minute: "2-digit",
@@ -163,7 +163,7 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
         id: `assistant-${Date.now()}`,
         role: "assistant",
         content: errorMessage,
-        sources: ["altaj-virani-resume.pdf"],
+        sources: ["altaj-virani-resume"],
         timestamp: new Date().toLocaleTimeString([], {
           hour: "2-digit",
           minute: "2-digit",
@@ -216,7 +216,7 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
         id: "welcome-reset",
         role: "assistant",
         content: `Conversation reset. Ask any question about Altaj Virani's enterprise AI engineering, MCP toolkits, projects, awards, or Azure cloud systems.`,
-        sources: ["altaj-virani-resume.pdf"],
+        sources: ["altaj-virani-resume"],
         timestamp: new Date().toLocaleTimeString([], {
           hour: "2-digit",
           minute: "2-digit",
@@ -387,7 +387,8 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
                     Reasoning over canonical grounding documents…
                   </div>
                   <div className="text-[10px] font-mono text-[#64748B]">
-                    Grounded in canonical profile data via Agent Grounding Engine
+                    Grounded in canonical profile data via Agent Grounding
+                    Engine
                   </div>
                 </div>
               </div>

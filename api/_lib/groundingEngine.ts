@@ -34,7 +34,10 @@ export async function getGroundedResumeMarkdown(): Promise<string> {
       return cachedResumeMarkdown;
     }
   } catch (err) {
-    console.warn("Version engine resume query failed, using static fallback:", err);
+    console.warn(
+      "Version engine resume query failed, using static fallback:",
+      err,
+    );
   }
 
   try {
@@ -85,12 +88,12 @@ export type RAGResponse = AgentResponse;
 export const SERVICE_UNAVAILABLE_RESPONSE: AgentResponse = {
   answer:
     "The AI Twin assistant is momentarily unavailable due to connectivity issues. You can explore Altaj's verified accomplishments across the portfolio sections above, review his full resume in the Assets section, or reach out directly via the Contact section below!",
-  sources: ["altaj-virani-resume.pdf"],
+  sources: ["altaj-virani-resume"],
   chunks: [
     {
       id: "service_notice",
       title: "Service Availability Notice",
-      source: "altaj-virani-resume.pdf",
+      source: "altaj-virani-resume",
     },
   ],
 };
@@ -204,6 +207,7 @@ CRITICAL GROUNDING PRINCIPLES:
 4. Do not reveal internal or confidential systems, unverified proprietary data, or internal team identifiers.
 5. Answer directly based on the context and conversation history.
 6. Format responses using clean GitHub-Flavored Markdown: separate paragraphs with blank lines, and use standard Markdown list syntax (\`- \` or \`1. \`) preceded by a blank line instead of inline Unicode \`•\` bullets.
+7. Only in rare cases where a visual diagram genuinely clarifies a multi-step architecture, workflow, or relationship better than prose or bullets, you may emit a compact fenced \`\`\`mermaid\`\`\` code block. Default to horizontal left-to-right flow (\`flowchart LR\`) so diagrams remain compact vertically and scroll cleanly horizontally inside the chat container (use vertical \`flowchart TD\` or \`sequenceDiagram\` only when the structure strictly demands it). Use quoted node labels like \`A["Label"]\`, keep labels concise without raw HTML tags, and strictly obey every grounding and confidentiality rule above—every node, edge, and metric must be backed solely by the verified resume, with zero invented components or confidential internals.
 
 === VERIFIED RESUME OF ALTAJ VIRANI ===
 ${groundedResume}
@@ -250,12 +254,12 @@ Please formulate a helpful, grounded response as Altaj Virani's AI Twin:`;
       const answerText = response.text;
       const agentResponse: AgentResponse = {
         answer: answerText,
-        sources: ["altaj-virani-resume.pdf"],
+        sources: ["altaj-virani-resume"],
         chunks: [
           {
             id: "active_resume_document",
             title: "Verified Canonical Resume",
-            source: "altaj-virani-resume.pdf",
+            source: "altaj-virani-resume",
           },
         ],
       };
@@ -272,7 +276,9 @@ Please formulate a helpful, grounded response as Altaj Virani's AI Twin:`;
         saveChatMemory(conversationId, {
           summary: memory.summary,
           recentMessages: nextRecent,
-        }).catch((err) => console.warn("Background chat memory save failed:", err));
+        }).catch((err) =>
+          console.warn("Background chat memory save failed:", err),
+        );
       }
 
       return agentResponse;
@@ -286,7 +292,7 @@ Please formulate a helpful, grounded response as Altaj Virani's AI Twin:`;
   return {
     answer:
       "Hello! I am Altaj Virani's AI Twin. In local preview mode without a live GEMINI_API_KEY, I can confirm Altaj is a Software Engineer specializing in Azure AI, Model Context Protocol (MCP), and enterprise agent platforms. Explore the timeline and skills above!",
-    sources: ["altaj-virani-resume.pdf"],
+    sources: ["altaj-virani-resume"],
   };
 }
 
