@@ -2,6 +2,8 @@ import React, { useState } from "react";
 import {
   Mail,
   MapPin,
+  Phone,
+  PhoneCall,
   Send,
   CheckCircle2,
   Github,
@@ -68,7 +70,8 @@ export const ContactSection: React.FC = () => {
 
   const getClientUrls = (data: typeof formData) => {
     const recipient = SOCIAL_LINKS.email;
-    const subject = data.subject.trim() || `Inquiry from ${data.name.trim()} via Portfolio`;
+    const subject =
+      data.subject.trim() || `Inquiry from ${data.name.trim()} via Portfolio`;
     const body = `Hi Altaj,\n\n${data.message.trim()}\n\n---\nFrom: ${data.name.trim()} (${data.email.trim()})`;
 
     return {
@@ -129,7 +132,10 @@ export const ContactSection: React.FC = () => {
     setTimeout(() => setCopiedDraft(false), 2000);
   };
 
-  const openEmailClient = (client: EmailClient, urls: ReturnType<typeof getClientUrls>) => {
+  const openEmailClient = (
+    client: EmailClient,
+    urls: ReturnType<typeof getClientUrls>,
+  ) => {
     if (client === "gmail") {
       window.open(urls.gmailUrl, "_blank", "noopener,noreferrer");
     } else if (client === "outlook") {
@@ -145,7 +151,11 @@ export const ContactSection: React.FC = () => {
     e.preventDefault();
     setErrorMsg(null);
 
-    if (!formData.name.trim() || !formData.email.trim() || !formData.message.trim()) {
+    if (
+      !formData.name.trim() ||
+      !formData.email.trim() ||
+      !formData.message.trim()
+    ) {
       setErrorMsg("Please fill out your name, email address, and message.");
       return;
     }
@@ -271,6 +281,50 @@ export const ContactSection: React.FC = () => {
                   </motion.button>
                 </div>
 
+                {/* Direct Phone Call Tile (Number intentionally omitted from text and tooltip) */}
+                <HoverPopup
+                  align="left"
+                  className="w-full"
+                  content={
+                    <div className="space-y-1 text-xs font-mono">
+                      <div className="font-bold text-[#059669]">
+                        Direct Phone Call
+                      </div>
+                      <p className="text-[11px] text-[#52525B] font-sans">
+                        Opens your phone app for a direct voice conversation
+                        with Altaj.
+                      </p>
+                    </div>
+                  }
+                >
+                  <motion.a
+                    whileHover={{ y: -1 }}
+                    whileTap={{ scale: 0.99 }}
+                    href={`tel:${SOCIAL_LINKS.phone}`}
+                    aria-label="Call Altaj Virani directly"
+                    className="w-full flex items-center justify-between gap-2 p-3 rounded-xl bg-white paper-cutout-sm group hover:ring-2 hover:ring-[#6EE7B7]/70 transition-all cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <div className="p-2 rounded-lg bg-[#ECFDF5] border border-[#6EE7B7] text-[#059669] shrink-0">
+                        <Phone className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <span className="text-[10px] font-mono uppercase tracking-wider text-[#52525B] block font-bold">
+                          Phone Call
+                        </span>
+                        <span className="text-xs font-mono font-bold text-[#18181B] group-hover:text-[#059669] truncate block">
+                          Direct Voice Line
+                        </span>
+                      </div>
+                    </div>
+
+                    <span className="min-h-[34px] px-2.5 py-1 rounded-lg bg-[#ECFDF5] border border-[#6EE7B7] group-hover:bg-[#D1FAE5] group-hover:border-[#059669] text-[11px] font-mono font-bold text-[#065F46] inline-flex items-center gap-1.5 shrink-0 transition-colors">
+                      <PhoneCall className="w-3 h-3 text-[#059669]" />
+                      <span>Call</span>
+                    </span>
+                  </motion.a>
+                </HoverPopup>
+
                 {/* Warm Kraft Paper Location Stamp Tile */}
                 <div className="flex items-center gap-3 p-3.5 rounded-xl paper-kraft">
                   <div className="p-2 rounded-lg bg-white border border-[#C9A673] text-[#D97706] shadow-xs">
@@ -304,7 +358,8 @@ export const ContactSection: React.FC = () => {
                         Verified LinkedIn Profile
                       </div>
                       <p className="text-[11px] text-[#52525B] font-sans">
-                        Connect with Altaj Virani · Endorsements &amp; career network.
+                        Connect with Altaj Virani · Endorsements &amp; career
+                        network.
                       </p>
                     </div>
                   }
@@ -322,62 +377,6 @@ export const ContactSection: React.FC = () => {
                   </motion.a>
                 </HoverPopup>
 
-                {/* GitHub */}
-                <HoverPopup
-                  align="right"
-                  className="w-full"
-                  content={
-                    <div className="space-y-1 text-xs font-mono">
-                      <div className="font-bold text-[#18181B]">
-                        GitHub Repositories
-                      </div>
-                      <p className="text-[11px] text-[#52525B] font-sans">
-                        Explore SnapWright, AutoQA AI, Nivesh &amp; open source code.
-                      </p>
-                    </div>
-                  }
-                >
-                  <motion.a
-                    whileHover={{ y: -2, scale: 1.02 }}
-                    whileTap={{ scale: 0.97 }}
-                    href={SOCIAL_LINKS.github}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-full min-h-[42px] p-2.5 rounded-xl bg-white border border-[#D4CEC3] hover:bg-[#F4F4F5] hover:border-[#18181B] shadow-xs text-[11px] sm:text-xs font-mono font-bold text-[#18181B] flex items-center gap-2 min-w-0 transition-all cursor-pointer"
-                  >
-                    <Github className="w-4 h-4 text-[#18181B] shrink-0" />
-                    <span className="truncate">GitHub</span>
-                  </motion.a>
-                </HoverPopup>
-
-                {/* Stack Overflow */}
-                <HoverPopup
-                  align="left"
-                  className="w-full"
-                  content={
-                    <div className="space-y-1 text-xs font-mono">
-                      <div className="font-bold text-[#EA580C]">
-                        Stack Overflow Profile
-                      </div>
-                      <p className="text-[11px] text-[#52525B] font-sans">
-                        Developer community contributions &amp; answers.
-                      </p>
-                    </div>
-                  }
-                >
-                  <motion.a
-                    whileHover={{ y: -2, scale: 1.02 }}
-                    whileTap={{ scale: 0.97 }}
-                    href={SOCIAL_LINKS.stackoverflow}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-full min-h-[42px] p-2.5 rounded-xl bg-white border border-[#FED7AA] hover:bg-[#FFF7ED] hover:border-[#EA580C] shadow-xs text-[11px] sm:text-xs font-mono font-bold text-[#18181B] flex items-center gap-2 min-w-0 transition-all cursor-pointer"
-                  >
-                    <StackOverflowIcon className="w-4 h-4 text-[#EA580C] shrink-0" />
-                    <span className="truncate">Stack Overflow</span>
-                  </motion.a>
-                </HoverPopup>
-
                 {/* X (Twitter) */}
                 <HoverPopup
                   align="right"
@@ -388,7 +387,8 @@ export const ContactSection: React.FC = () => {
                         X (Twitter) Profile
                       </div>
                       <p className="text-[11px] text-[#52525B] font-sans">
-                        Follow @AltajVirani for insights on agentic platforms &amp; cloud systems.
+                        Follow @AltajVirani for insights on agentic platforms
+                        &amp; cloud systems.
                       </p>
                     </div>
                   }
@@ -416,7 +416,8 @@ export const ContactSection: React.FC = () => {
                         Instagram Profile
                       </div>
                       <p className="text-[11px] text-[#52525B] font-sans">
-                        Follow @altajvirani for developer milestones &amp; creative projects.
+                        Follow @altajvirani for developer milestones &amp;
+                        creative projects.
                       </p>
                     </div>
                   }
@@ -444,7 +445,7 @@ export const ContactSection: React.FC = () => {
                         Direct WhatsApp Chat
                       </div>
                       <p className="text-[11px] text-[#52525B] font-sans">
-                        Opens +91 73039 34303 directly in WhatsApp.
+                        Start a direct WhatsApp conversation with Altaj.
                       </p>
                     </div>
                   }
@@ -455,10 +456,68 @@ export const ContactSection: React.FC = () => {
                     href={SOCIAL_LINKS.whatsapp}
                     target="_blank"
                     rel="noopener noreferrer"
+                    aria-label="Message Altaj Virani on WhatsApp"
                     className="w-full min-h-[42px] p-2.5 rounded-xl bg-[#ECFDF5] border border-[#6EE7B7] hover:bg-[#D1FAE5] hover:border-[#059669] shadow-xs text-[11px] sm:text-xs font-mono font-bold text-[#065F46] flex items-center gap-2 min-w-0 transition-all cursor-pointer"
                   >
                     <WhatsAppIcon className="w-4 h-4 text-[#059669] shrink-0" />
                     <span className="truncate">WhatsApp</span>
+                  </motion.a>
+                </HoverPopup>
+
+                {/* GitHub */}
+                <HoverPopup
+                  align="left"
+                  className="w-full"
+                  content={
+                    <div className="space-y-1 text-xs font-mono">
+                      <div className="font-bold text-[#18181B]">
+                        GitHub Repositories
+                      </div>
+                      <p className="text-[11px] text-[#52525B] font-sans">
+                        Explore SnapWright, AutoQA AI, Nivesh &amp; open source
+                        code.
+                      </p>
+                    </div>
+                  }
+                >
+                  <motion.a
+                    whileHover={{ y: -2, scale: 1.02 }}
+                    whileTap={{ scale: 0.97 }}
+                    href={SOCIAL_LINKS.github}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full min-h-[42px] p-2.5 rounded-xl bg-white border border-[#D4CEC3] hover:bg-[#F4F4F5] hover:border-[#18181B] shadow-xs text-[11px] sm:text-xs font-mono font-bold text-[#18181B] flex items-center gap-2 min-w-0 transition-all cursor-pointer"
+                  >
+                    <Github className="w-4 h-4 text-[#18181B] shrink-0" />
+                    <span className="truncate">GitHub</span>
+                  </motion.a>
+                </HoverPopup>
+
+                {/* Stack Overflow */}
+                <HoverPopup
+                  align="right"
+                  className="w-full"
+                  content={
+                    <div className="space-y-1 text-xs font-mono">
+                      <div className="font-bold text-[#EA580C]">
+                        Stack Overflow Profile
+                      </div>
+                      <p className="text-[11px] text-[#52525B] font-sans">
+                        Developer community contributions &amp; answers.
+                      </p>
+                    </div>
+                  }
+                >
+                  <motion.a
+                    whileHover={{ y: -2, scale: 1.02 }}
+                    whileTap={{ scale: 0.97 }}
+                    href={SOCIAL_LINKS.stackoverflow}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full min-h-[42px] p-2.5 rounded-xl bg-white border border-[#FED7AA] hover:bg-[#FFF7ED] hover:border-[#EA580C] shadow-xs text-[11px] sm:text-xs font-mono font-bold text-[#18181B] flex items-center gap-2 min-w-0 transition-all cursor-pointer"
+                  >
+                    <StackOverflowIcon className="w-4 h-4 text-[#EA580C] shrink-0" />
+                    <span className="truncate">Stack Overflow</span>
                   </motion.a>
                 </HoverPopup>
               </div>
@@ -479,7 +538,14 @@ export const ContactSection: React.FC = () => {
                   <CheckCircle2 className="w-6 h-6" />
                 </div>
                 <h3 className="text-xl font-bold font-display text-[#18181B]">
-                  Opening in {submissionResult.channel === "gmail" ? "Gmail" : submissionResult.channel === "outlook" ? "Outlook" : submissionResult.channel === "yahoo" ? "Yahoo Mail" : "Your Email App"}
+                  Opening in{" "}
+                  {submissionResult.channel === "gmail"
+                    ? "Gmail"
+                    : submissionResult.channel === "outlook"
+                      ? "Outlook"
+                      : submissionResult.channel === "yahoo"
+                        ? "Yahoo Mail"
+                        : "Your Email App"}
                 </h3>
                 <p className="text-xs sm:text-sm text-[#52525B] max-w-md mx-auto leading-relaxed">
                   {submissionResult.message}
@@ -513,13 +579,17 @@ export const ContactSection: React.FC = () => {
                   </a>
                   <button
                     type="button"
-                    onClick={() => handleCopyDraft(getClientUrls(formData).formattedText)}
+                    onClick={() =>
+                      handleCopyDraft(getClientUrls(formData).formattedText)
+                    }
                     className="min-h-[40px] px-3.5 py-2 rounded-xl skeuo-btn-ivory text-xs font-mono font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     {copiedDraft ? (
                       <>
                         <Check className="w-3.5 h-3.5 text-[#16A34A]" />
-                        <span className="text-[#16A34A] font-bold">Copied!</span>
+                        <span className="text-[#16A34A] font-bold">
+                          Copied!
+                        </span>
                       </>
                     ) : (
                       <>
@@ -656,7 +726,11 @@ export const ContactSection: React.FC = () => {
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     {[
                       { id: "gmail", label: "Gmail", desc: "Web Browser" },
-                      { id: "default", label: "Default App", desc: "Apple/Windows Mail" },
+                      {
+                        id: "default",
+                        label: "Default App",
+                        desc: "Apple/Windows Mail",
+                      },
                       { id: "outlook", label: "Outlook", desc: "Office 365" },
                       { id: "yahoo", label: "Yahoo", desc: "Webmail" },
                     ].map((client) => {
@@ -665,7 +739,9 @@ export const ContactSection: React.FC = () => {
                         <button
                           key={client.id}
                           type="button"
-                          onClick={() => setSelectedClient(client.id as EmailClient)}
+                          onClick={() =>
+                            setSelectedClient(client.id as EmailClient)
+                          }
                           className={`p-2 rounded-xl text-left border transition-all cursor-pointer ${
                             isSelected
                               ? "bg-[#EFF6FF] border-[#2563EB] shadow-xs ring-1 ring-[#2563EB]/30 text-[#1E3A8A]"
@@ -688,7 +764,10 @@ export const ContactSection: React.FC = () => {
                 </div>
 
                 {/* Cloudflare Turnstile Invisible Bot Protection */}
-                <CloudflareTurnstile invisible onTokenChange={setTurnstileToken} />
+                <CloudflareTurnstile
+                  invisible
+                  onTokenChange={setTurnstileToken}
+                />
 
                 <motion.button
                   type="submit"

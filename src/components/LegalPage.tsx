@@ -74,8 +74,8 @@ interface LegalPageProps {
 export const LegalPage: React.FC<LegalPageProps> = ({ mode }) => {
   if (mode === "not-found") {
     return (
-      <main className="min-h-screen bg-[#F7F4EE] text-[#18181B] paper-grain flex items-center justify-center px-4 py-16">
-        <div className="max-w-md w-full rounded-2xl bg-white border border-[#D8D0C1] p-8 shadow-sm text-center space-y-5">
+      <main className="min-h-screen bg-[#F7F4EE] text-[#18181B] paper-grain flex items-center justify-center px-4 py-12 sm:px-6 sm:py-16">
+        <div className="max-w-md w-full rounded-2xl skeuo-card p-6 sm:p-8 text-center space-y-5">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FEF2F2] border border-[#FECACA] text-[#B91C1C] text-xs font-mono font-bold">
             <AlertTriangle className="w-3.5 h-3.5" />
             <span>HTTP 404 · Route Not Found</span>
@@ -84,9 +84,11 @@ export const LegalPage: React.FC<LegalPageProps> = ({ mode }) => {
             Page Not Found
           </h1>
           <p className="text-sm text-[#52525B] leading-relaxed">
-            The requested route does not exist. Return to the main portfolio to explore projects, experience, and credentials.
+            The route you requested does not exist or has moved. Return to the
+            main portfolio to explore projects, experience, and the Grounded AI
+            Twin.
           </p>
-          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
             <a
               href="/"
               className="min-h-[40px] px-4 py-2 rounded-xl skeuo-btn-cobalt text-white text-xs font-mono font-bold inline-flex items-center gap-1.5"

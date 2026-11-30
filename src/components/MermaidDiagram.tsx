@@ -1,5 +1,20 @@
-import React, { useCallback, useEffect, useId, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
+import {
+  TransformWrapper,
+  TransformComponent,
+  useControls,
+  useTransformComponent,
+  type ReactZoomPanPinchContextState,
+  type ReactZoomPanPinchRef,
+} from "react-zoom-pan-pinch";
+import "react-zoom-pan-pinch/dist/styles.css";
 import {
   AlertTriangle,
   Check,
@@ -9,6 +24,7 @@ import {
   Eye,
   Maximize2,
   RotateCcw,
+  Scan,
   Workflow,
   X,
   ZoomIn,
@@ -21,9 +37,8 @@ interface MermaidDiagramProps {
 
 type ViewMode = "preview" | "code";
 
-const MIN_ZOOM = 0.5;
-const MAX_ZOOM = 2.5;
-const ZOOM_STEP = 0.25;
+const MIN_SCALE = 0.35;
+const MAX_SCALE = 3;
 
 let mermaidLoader: Promise<typeof import("mermaid")["default"]> | null = null;
 let mermaidInitialized = false;
@@ -84,9 +99,9 @@ function getMermaid() {
   return mermaidLoader;
 }
 
-/** Parse Mermaid SVG markup safely and return a clean cloned `<svg>` element + intrinsic dimensions. */
-function buildSanitizedSvgNode(rawSvg: string): {
-  element: SVGSVGElement;
+/** Parse Mermaid SVG markup safely, strip dangerous nodes/attributes, and enforce explicit intrinsic dimensions. */
+function buildSanitizedSvg(rawSvg: string): {
+  sanitizedHtml: string;
   serialized: string;
   naturalWidth: number | null;
   naturalHeight: number | null;
@@ -97,14 +112,17 @@ function buildSanitizedSvgNode(rawSvg: string): {
   if (!svg) return null;
 
   // Defense-in-depth strip beyond Mermaid's DOMPurify ("strict" mode)
-  svg.querySelectorAll("script, iframe, object, embed").forEach((el) => el.remove());
+  svg
+    .querySelectorAll("script, iframe, object, embed")
+    .forEach((el) => el.remove());
   for (const el of [svg, ...Array.from(svg.querySelectorAll("*"))]) {
     for (const attr of Array.from(el.attributes)) {
       const name = attr.name.toLowerCase();
       const val = attr.value.trim().toLowerCase();
       if (
         name.startsWith("on") ||
-        ((name === "href" || name === "xlink:href") && val.startsWith("javascript:"))
+        ((name === "href" || name === "xlink:href") &&
+          val.startsWith("javascript:"))
       ) {
         el.removeAttribute(attr.name);
       }
@@ -119,114 +137,226 @@ function buildSanitizedSvgNode(rawSvg: string): {
       .trim()
       .split(/[\s,]+/)
       .map(Number);
-    if (parts.length === 4 && parts.every(Number.isFinite) && parts[2] > 0 && parts[3] > 0) {
-      naturalWidth = parts[2];
-      naturalHeight = parts[3];
+    if (
+      parts.length === 4 &&
+      parts.every(Number.isFinite) &&
+      parts[2] > 0 &&
+      parts[3] > 0
+    ) {
+      naturalWidth = Math.ceil(parts[2]);
+      naturalHeight = Math.ceil(parts[3]);
     }
   }
-  if (!naturalWidth) {
+  if (!naturalWidth || !naturalHeight) {
     const wAttr = Number.parseFloat(svg.getAttribute("width") || "");
     const hAttr = Number.parseFloat(svg.getAttribute("height") || "");
-    if (Number.isFinite(wAttr) && wAttr > 0) naturalWidth = wAttr;
-    if (Number.isFinite(hAttr) && hAttr > 0) naturalHeight = hAttr;
+    if (!naturalWidth && Number.isFinite(wAttr) && wAttr > 0) {
+      naturalWidth = Math.ceil(wAttr);
+    }
+    if (!naturalHeight && Number.isFinite(hAttr) && hAttr > 0) {
+      naturalHeight = Math.ceil(hAttr);
+    }
   }
 
+  // Preserve intrinsic dimensions so wide horizontal flowcharts remain legible and pannable inside TransformComponent
   svg.removeAttribute("style");
-  const imported = document.importNode(svg, true) as unknown as SVGSVGElement;
-  const serialized = new XMLSerializer().serializeToString(imported);
+  if (naturalWidth && naturalHeight) {
+    svg.setAttribute("width", String(naturalWidth));
+    svg.setAttribute("height", String(naturalHeight));
+    svg.style.display = "block";
+    svg.style.maxWidth = "none";
+    if (!viewBox) {
+      svg.setAttribute("viewBox", `0 0 ${naturalWidth} ${naturalHeight}`);
+    }
+  } else {
+    svg.setAttribute("width", "100%");
+    svg.setAttribute("height", "100%");
+  }
 
-  return { element: imported, serialized, naturalWidth, naturalHeight };
+  const serialized = new XMLSerializer().serializeToString(svg);
+  return {
+    sanitizedHtml: serialized,
+    serialized,
+    naturalWidth,
+    naturalHeight,
+  };
 }
 
-function SvgCanvas({
-  rawSvg,
-  zoom,
+/* ---------- Zoom Controls (subscribes reactively via useTransformComponent) ---------- */
+
+function ZoomControls({
   compact,
+  onResetLayout,
 }: {
-  rawSvg: string;
-  zoom: number;
   compact: boolean;
+  onResetLayout: () => void;
 }) {
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const hostRef = useRef<HTMLDivElement>(null);
-  const dragStateRef = useRef<{
-    active: boolean;
-    startX: number;
-    startY: number;
-    scrollLeft: number;
-    scrollTop: number;
-  } | null>(null);
+  const { zoomIn, zoomOut, fitToView } = useControls();
+  const selectZoomPct = useCallback(
+    ({ state }: ReactZoomPanPinchContextState) => Math.round(state.scale * 100),
+    [],
+  );
+  const zoomPct = useTransformComponent(selectZoomPct);
 
-  useEffect(() => {
-    const host = hostRef.current;
-    if (!host) return;
-    const parsed = buildSanitizedSvgNode(rawSvg);
-    if (!parsed) {
-      host.replaceChildren();
-      return;
-    }
-
-    const { element, naturalWidth, naturalHeight } = parsed;
-    element.style.display = "block";
-    element.style.flexShrink = "0";
-    element.style.height = "auto";
-    element.style.maxWidth = "none";
-
-    if (naturalWidth && naturalWidth > 0) {
-      element.style.width = `${Math.round(naturalWidth * zoom)}px`;
-      if (naturalHeight && naturalHeight > 0) {
-        element.style.minHeight = `${Math.round(naturalHeight * zoom)}px`;
-      }
-    } else {
-      element.style.width = `${Math.round(100 * zoom)}%`;
-    }
-
-    host.replaceChildren(element);
-  }, [rawSvg, zoom]);
-
-  const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
-    const el = scrollRef.current;
-    if (!el || e.button !== 0) return;
-    if (el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight) return;
-    dragStateRef.current = {
-      active: true,
-      startX: e.clientX,
-      startY: e.clientY,
-      scrollLeft: el.scrollLeft,
-      scrollTop: el.scrollTop,
-    };
-  };
-
-  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    const drag = dragStateRef.current;
-    const el = scrollRef.current;
-    if (!drag?.active || !el) return;
-    el.scrollLeft = drag.scrollLeft - (e.clientX - drag.startX);
-    el.scrollTop = drag.scrollTop - (e.clientY - drag.startY);
-  };
-
-  const stopDragging = () => {
-    dragStateRef.current = null;
-  };
+  const minPct = Math.round(MIN_SCALE * 100);
+  const maxPct = Math.round(MAX_SCALE * 100);
 
   return (
-    <div
-      ref={scrollRef}
-      onMouseDown={handleMouseDown}
-      onMouseMove={handleMouseMove}
-      onMouseUp={stopDragging}
-      onMouseLeave={stopDragging}
-      className={`overflow-auto paper-grid-cobalt select-none cursor-grab active:cursor-grabbing ${
-        compact ? "max-h-[340px] p-3" : "h-full p-6"
-      }`}
-    >
-      <div
-        ref={hostRef}
-        className="w-max min-w-full flex items-center justify-center"
-      />
+    <div className="inline-flex items-center rounded-lg bg-white/90 border border-[#DCD5C9] px-1 py-0.5 mr-0.5">
+      <button
+        type="button"
+        onClick={() => zoomOut(0.28)}
+        disabled={zoomPct <= minPct + 2}
+        title="Zoom out"
+        aria-label="Zoom out diagram"
+        className="p-1 text-[#52525B] hover:text-[#18181B] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+      >
+        <ZoomOut className="w-3 h-3" />
+      </button>
+      <button
+        type="button"
+        onClick={onResetLayout}
+        title="Reset zoom to 100%"
+        aria-label="Reset diagram zoom"
+        className="px-1.5 text-[10px] font-mono font-medium text-[#3F3F46] hover:text-[#18181B] cursor-pointer tabular-nums inline-flex items-center gap-0.5"
+      >
+        <span>{zoomPct}%</span>
+        {Math.abs(zoomPct - 100) > 2 && (
+          <RotateCcw className="w-2.5 h-2.5 text-[#71717A]" />
+        )}
+      </button>
+      <button
+        type="button"
+        onClick={() => zoomIn(0.28)}
+        disabled={zoomPct >= maxPct - 2}
+        title="Zoom in"
+        aria-label="Zoom in diagram"
+        className="p-1 text-[#52525B] hover:text-[#18181B] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+      >
+        <ZoomIn className="w-3 h-3" />
+      </button>
+      <span className="w-px h-3 bg-[#DCD5C9] mx-0.5" aria-hidden="true" />
+      <button
+        type="button"
+        onClick={() =>
+          fitToView({ mode: "contain", maxScale: 1, animationTime: 180 })
+        }
+        title={compact ? "Fit diagram into view" : "Fit diagram to window"}
+        aria-label="Fit diagram to view"
+        className="p-1 text-[#52525B] hover:text-[#2563EB] cursor-pointer inline-flex items-center gap-0.5"
+      >
+        <Scan className="w-3 h-3" />
+      </button>
     </div>
   );
 }
+
+/* ---------- SVG Canvas (backed by react-zoom-pan-pinch) ---------- */
+
+function applyPreferredInitialLayout(
+  ref: ReactZoomPanPinchRef,
+  compact: boolean,
+  animationTime = 0,
+) {
+  const { wrapperComponent, contentComponent } = ref.instance;
+  if (!wrapperComponent || !contentComponent) return;
+
+  const wrapperW = wrapperComponent.clientWidth;
+  const wrapperH = wrapperComponent.clientHeight;
+  const contentW = contentComponent.offsetWidth;
+  const contentH = contentComponent.offsetHeight;
+  if (!wrapperW || !wrapperH || !contentW || !contentH) return;
+
+  if (!compact && (contentW > wrapperW || contentH > wrapperH)) {
+    void ref.fitToView({ mode: "contain", maxScale: 1, animationTime });
+    return;
+  }
+
+  // Keep horizontal flowcharts starting at the leftmost node when wider than viewport
+  if (contentW > wrapperW) {
+    const startY = Math.max(0, (wrapperH - contentH) / 2);
+    void ref.setTransform(0, startY, 1, animationTime);
+    return;
+  }
+
+  void ref.centerView(1, animationTime);
+}
+
+function SvgCanvas({
+  svgHtml,
+  compact,
+  zoomSlotEl,
+}: {
+  svgHtml: string;
+  compact: boolean;
+  zoomSlotEl: HTMLDivElement | null;
+}) {
+  const transformRef = useRef<ReactZoomPanPinchRef | null>(null);
+
+  const handleInit = useCallback(
+    (ref: ReactZoomPanPinchRef) => {
+      transformRef.current = ref;
+      applyPreferredInitialLayout(ref, compact, 0);
+    },
+    [compact],
+  );
+
+  const handleResetLayout = useCallback(() => {
+    const ref = transformRef.current;
+    if (!ref) return;
+    if (compact) {
+      applyPreferredInitialLayout(ref, true, 180);
+    } else {
+      void ref.centerView(1, 180);
+    }
+  }, [compact]);
+
+  const isInlineWheelKeyActive = useCallback(
+    (keys: string[]) => keys.includes("Control") || keys.includes("Meta"),
+    [],
+  );
+
+  return (
+    <TransformWrapper
+      ref={transformRef}
+      initialScale={1}
+      minScale={MIN_SCALE}
+      maxScale={MAX_SCALE}
+      centerOnInit
+      limitToBounds
+      centerZoomedOut
+      onInit={handleInit}
+      wheel={
+        compact
+          ? { step: 0.12, activationKeys: isInlineWheelKeyActive }
+          : { step: 0.12 }
+      }
+      doubleClick={{ mode: "reset" }}
+      panning={{ velocityDisabled: true, releaseAtBounds: compact }}
+      autoAlignment={{ sizeX: 0, sizeY: 0 }}
+    >
+      {zoomSlotEl &&
+        createPortal(
+          <ZoomControls compact={compact} onResetLayout={handleResetLayout} />,
+          zoomSlotEl,
+        )}
+      <TransformComponent
+        disableStyleInjection
+        wrapperClass={`paper-grid-cobalt !w-full cursor-grab active:cursor-grabbing ${
+          compact ? "!min-h-[150px] !max-h-[340px]" : "!flex-1 !h-full !min-h-[240px]"
+        }`}
+        contentClass="!w-max !min-w-full flex items-center justify-center p-4 sm:p-5"
+      >
+        <div
+          className="mermaid-svg-host select-none"
+          dangerouslySetInnerHTML={{ __html: svgHtml }}
+        />
+      </TransformComponent>
+    </TransformWrapper>
+  );
+}
+
+/* ---------- Main Component ---------- */
 
 export const MermaidDiagram: React.FC<MermaidDiagramProps> = ({ code }) => {
   const reactId = useId();
@@ -234,13 +364,23 @@ export const MermaidDiagram: React.FC<MermaidDiagramProps> = ({ code }) => {
   const renderCountRef = useRef(0);
 
   const [viewMode, setViewMode] = useState<ViewMode>("preview");
-  const [svgMarkup, setSvgMarkup] = useState<string | null>(null);
+  const [svgData, setSvgData] = useState<{
+    html: string;
+    serialized: string;
+  } | null>(null);
   const [diagramType, setDiagramType] = useState<string>("");
   const [renderError, setRenderError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [zoom, setZoom] = useState<number>(1);
   const [copied, setCopied] = useState<boolean>(false);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+
+  // State-backed callback refs ensure portals attach cleanly on first paint
+  const [inlineZoomSlot, setInlineZoomSlot] = useState<HTMLDivElement | null>(
+    null,
+  );
+  const [modalZoomSlot, setModalZoomSlot] = useState<HTMLDivElement | null>(
+    null,
+  );
 
   const trimmedCode = code.trim();
 
@@ -251,7 +391,7 @@ export const MermaidDiagram: React.FC<MermaidDiagramProps> = ({ code }) => {
     async function renderDiagram() {
       if (!trimmedCode) {
         setIsLoading(false);
-        setSvgMarkup(null);
+        setSvgData(null);
         setRenderError("Empty Mermaid diagram block.");
         return;
       }
@@ -261,10 +401,12 @@ export const MermaidDiagram: React.FC<MermaidDiagramProps> = ({ code }) => {
 
       try {
         const mermaid = await getMermaid();
-        const parsed = await mermaid.parse(trimmedCode, { suppressErrors: true });
+        const parsed = await mermaid.parse(trimmedCode, {
+          suppressErrors: true,
+        });
         if (!parsed) {
           if (!cancelled) {
-            setSvgMarkup(null);
+            setSvgData(null);
             setDiagramType("");
             setRenderError("Invalid or incomplete Mermaid diagram syntax.");
             setIsLoading(false);
@@ -275,8 +417,21 @@ export const MermaidDiagram: React.FC<MermaidDiagramProps> = ({ code }) => {
         const result = await mermaid.render(renderId, trimmedCode);
         if (cancelled) return;
 
-        setDiagramType(parsed.diagramType || mermaid.detectType(trimmedCode) || "");
-        setSvgMarkup(result.svg);
+        const sanitized = buildSanitizedSvg(result.svg);
+        if (!sanitized) {
+          setSvgData(null);
+          setRenderError("Failed to parse rendered SVG output.");
+          setIsLoading(false);
+          return;
+        }
+
+        setDiagramType(
+          parsed.diagramType || mermaid.detectType(trimmedCode) || "",
+        );
+        setSvgData({
+          html: sanitized.sanitizedHtml,
+          serialized: sanitized.serialized,
+        });
         setRenderError(null);
       } catch (err) {
         if (cancelled) return;
@@ -284,10 +439,9 @@ export const MermaidDiagram: React.FC<MermaidDiagramProps> = ({ code }) => {
           err instanceof Error && err.message
             ? err.message.split("\n")[0].slice(0, 140)
             : "Unable to render Mermaid diagram.";
-        setSvgMarkup(null);
+        setSvgData(null);
         setRenderError(message);
       } finally {
-        // Guard against stray temporary nodes if Mermaid created one in document.body
         document.getElementById(renderId)?.remove();
         document.getElementById(`d${renderId}`)?.remove();
         if (!cancelled) {
@@ -324,10 +478,10 @@ export const MermaidDiagram: React.FC<MermaidDiagramProps> = ({ code }) => {
   }, [code]);
 
   const handleDownloadSvg = useCallback(() => {
-    if (!svgMarkup) return;
-    const parsed = buildSanitizedSvgNode(svgMarkup);
-    const svgContent = parsed ? parsed.serialized : svgMarkup;
-    const blob = new Blob([svgContent], { type: "image/svg+xml;charset=utf-8" });
+    if (!svgData) return;
+    const blob = new Blob([svgData.serialized], {
+      type: "image/svg+xml;charset=utf-8",
+    });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     const slug = (diagramType || "mermaid")
@@ -339,159 +493,128 @@ export const MermaidDiagram: React.FC<MermaidDiagramProps> = ({ code }) => {
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
-  }, [svgMarkup, diagramType]);
+  }, [svgData, diagramType]);
 
-  const zoomIn = () => setZoom((z) => Math.min(MAX_ZOOM, Number((z + ZOOM_STEP).toFixed(2))));
-  const zoomOut = () => setZoom((z) => Math.max(MIN_ZOOM, Number((z - ZOOM_STEP).toFixed(2))));
-  const resetZoom = () => setZoom(1);
+  const canShowPreview =
+    viewMode === "preview" && !renderError && Boolean(svgData);
 
-  const canShowPreview = viewMode === "preview" && !renderError && Boolean(svgMarkup);
+  const renderToolbar = (inModal: boolean) => {
+    const setSlotRef = inModal ? setModalZoomSlot : setInlineZoomSlot;
 
-  const renderToolbar = (inModal: boolean) => (
-    <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-[#F2EDE3] border-b border-[#DCD5C9]">
-      <div className="flex items-center gap-2 min-w-0">
-        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#18181B]">
-          <Workflow className="w-3.5 h-3.5 text-[#2563EB] shrink-0" />
-          <span>Mermaid</span>
-        </span>
-        {diagramType && !renderError && (
-          <span className="px-1.5 py-0.5 rounded-md bg-white/90 border border-[#DCD5C9] text-[10px] font-mono text-[#52525B] truncate max-w-[110px]">
-            {diagramType}
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-[#F2EDE3] border-b border-[#DCD5C9]">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#18181B]">
+            <Workflow className="w-3.5 h-3.5 text-[#2563EB] shrink-0" />
+            <span>Mermaid</span>
           </span>
-        )}
-        <div
-          role="tablist"
-          aria-label="Diagram view mode"
-          className="inline-flex items-center rounded-lg bg-[#E6DFD2] p-0.5 border border-[#D4CCB9]"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={viewMode === "preview"}
-            disabled={Boolean(renderError)}
-            onClick={() => setViewMode("preview")}
-            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
-              viewMode === "preview" && !renderError
-                ? "bg-white text-[#18181B] shadow-xs"
-                : "text-[#52525B] hover:text-[#18181B]"
-            }`}
+          {diagramType && !renderError && (
+            <span className="px-1.5 py-0.5 rounded-md bg-white/90 border border-[#DCD5C9] text-[10px] font-mono text-[#52525B] truncate max-w-[110px]">
+              {diagramType}
+            </span>
+          )}
+          <div
+            role="tablist"
+            aria-label="Diagram view mode"
+            className="inline-flex items-center rounded-lg bg-[#E6DFD2] p-0.5 border border-[#D4CCB9]"
           >
-            <Eye className="w-3 h-3" />
-            <span>Preview</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={viewMode === "code" || Boolean(renderError)}
-            onClick={() => setViewMode("code")}
-            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
-              viewMode === "code" || renderError
-                ? "bg-white text-[#18181B] shadow-xs"
-                : "text-[#52525B] hover:text-[#18181B]"
-            }`}
-          >
-            <Code2 className="w-3 h-3" />
-            <span>Code</span>
-          </button>
-        </div>
-      </div>
-
-      <div className="flex items-center gap-1">
-        {canShowPreview && (
-          <div className="inline-flex items-center rounded-lg bg-white/90 border border-[#DCD5C9] px-1 py-0.5 mr-0.5">
             <button
               type="button"
-              onClick={zoomOut}
-              disabled={zoom <= MIN_ZOOM}
-              title="Zoom out"
-              aria-label="Zoom out diagram"
-              className="p-1 text-[#52525B] hover:text-[#18181B] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+              role="tab"
+              aria-selected={viewMode === "preview"}
+              disabled={Boolean(renderError)}
+              onClick={() => setViewMode("preview")}
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                viewMode === "preview" && !renderError
+                  ? "bg-white text-[#18181B] shadow-xs"
+                  : "text-[#52525B] hover:text-[#18181B]"
+              }`}
             >
-              <ZoomOut className="w-3 h-3" />
+              <Eye className="w-3 h-3" />
+              <span>Preview</span>
             </button>
             <button
               type="button"
-              onClick={resetZoom}
-              title="Reset zoom to 100%"
-              aria-label="Reset diagram zoom"
-              className="px-1.5 text-[10px] font-mono font-medium text-[#3F3F46] hover:text-[#18181B] cursor-pointer tabular-nums inline-flex items-center gap-0.5"
+              role="tab"
+              aria-selected={viewMode === "code" || Boolean(renderError)}
+              onClick={() => setViewMode("code")}
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+                viewMode === "code" || renderError
+                  ? "bg-white text-[#18181B] shadow-xs"
+                  : "text-[#52525B] hover:text-[#18181B]"
+              }`}
             >
-              <span>{Math.round(zoom * 100)}%</span>
-              {zoom !== 1 && <RotateCcw className="w-2.5 h-2.5 text-[#71717A]" />}
-            </button>
-            <button
-              type="button"
-              onClick={zoomIn}
-              disabled={zoom >= MAX_ZOOM}
-              title="Zoom in"
-              aria-label="Zoom in diagram"
-              className="p-1 text-[#52525B] hover:text-[#18181B] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
-            >
-              <ZoomIn className="w-3 h-3" />
+              <Code2 className="w-3 h-3" />
+              <span>Code</span>
             </button>
           </div>
-        )}
+        </div>
 
-        <button
-          type="button"
-          onClick={handleCopy}
-          title="Copy Mermaid source"
-          aria-label="Copy Mermaid source"
-          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/90 hover:bg-white border border-[#DCD5C9] text-[10.5px] font-medium text-[#3F3F46] hover:text-[#18181B] transition-colors cursor-pointer"
-        >
-          {copied ? (
-            <>
-              <Check className="w-3 h-3 text-emerald-600" />
-              <span className="text-emerald-700">Copied</span>
-            </>
-          ) : (
-            <>
-              <Copy className="w-3 h-3" />
-              <span className="hidden sm:inline">Copy</span>
-            </>
-          )}
-        </button>
+        <div className="flex items-center gap-1">
+          {/* Zoom controls are portaled here by SvgCanvas when in preview mode */}
+          {canShowPreview && <div ref={setSlotRef} className="contents" />}
 
-        {svgMarkup && !renderError && (
           <button
             type="button"
-            onClick={handleDownloadSvg}
-            title="Download diagram as SVG"
-            aria-label="Download diagram SVG"
+            onClick={handleCopy}
+            title="Copy Mermaid source"
+            aria-label="Copy Mermaid source"
             className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/90 hover:bg-white border border-[#DCD5C9] text-[10.5px] font-medium text-[#3F3F46] hover:text-[#18181B] transition-colors cursor-pointer"
           >
-            <Download className="w-3 h-3" />
-            <span className="hidden sm:inline">SVG</span>
+            {copied ? (
+              <>
+                <Check className="w-3 h-3 text-emerald-600" />
+                <span className="text-emerald-700">Copied</span>
+              </>
+            ) : (
+              <>
+                <Copy className="w-3 h-3" />
+                <span className="hidden sm:inline">Copy</span>
+              </>
+            )}
           </button>
-        )}
 
-        {inModal ? (
-          <button
-            type="button"
-            onClick={() => setIsFullscreen(false)}
-            title="Close fullscreen preview"
-            aria-label="Close fullscreen preview"
-            className="inline-flex items-center justify-center p-1.5 rounded-lg bg-white hover:bg-[#FAF8F3] border border-[#DCD5C9] text-[#18181B] transition-colors cursor-pointer ml-1"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        ) : (
-          svgMarkup &&
-          !renderError && (
+          {svgData && !renderError && (
             <button
               type="button"
-              onClick={() => setIsFullscreen(true)}
-              title="Expand diagram preview"
-              aria-label="Expand diagram preview"
-              className="inline-flex items-center justify-center p-1.5 rounded-lg bg-white/90 hover:bg-white border border-[#DCD5C9] text-[#3F3F46] hover:text-[#18181B] transition-colors cursor-pointer"
+              onClick={handleDownloadSvg}
+              title="Download diagram as SVG"
+              aria-label="Download diagram SVG"
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/90 hover:bg-white border border-[#DCD5C9] text-[10.5px] font-medium text-[#3F3F46] hover:text-[#18181B] transition-colors cursor-pointer"
             >
-              <Maximize2 className="w-3 h-3" />
+              <Download className="w-3 h-3" />
+              <span className="hidden sm:inline">SVG</span>
             </button>
-          )
-        )}
+          )}
+
+          {inModal ? (
+            <button
+              type="button"
+              onClick={() => setIsFullscreen(false)}
+              title="Close fullscreen preview"
+              aria-label="Close fullscreen preview"
+              className="inline-flex items-center justify-center p-1.5 rounded-lg bg-white hover:bg-[#FAF8F3] border border-[#DCD5C9] text-[#18181B] transition-colors cursor-pointer ml-1"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          ) : (
+            svgData &&
+            !renderError && (
+              <button
+                type="button"
+                onClick={() => setIsFullscreen(true)}
+                title="Expand diagram preview"
+                aria-label="Expand diagram preview"
+                className="inline-flex items-center justify-center p-1.5 rounded-lg bg-white/90 hover:bg-white border border-[#DCD5C9] text-[#3F3F46] hover:text-[#18181B] transition-colors cursor-pointer"
+              >
+                <Maximize2 className="w-3 h-3" />
+              </button>
+            )
+          )}
+        </div>
       </div>
-    </div>
-  );
+    );
+  };
 
   const renderBody = (inModal: boolean) => {
     if (isLoading) {
@@ -502,7 +625,7 @@ export const MermaidDiagram: React.FC<MermaidDiagramProps> = ({ code }) => {
       );
     }
 
-    if (renderError || viewMode === "code" || !svgMarkup) {
+    if (renderError || viewMode === "code" || !svgData) {
       return (
         <div>
           {renderError && (
@@ -532,7 +655,13 @@ export const MermaidDiagram: React.FC<MermaidDiagramProps> = ({ code }) => {
       );
     }
 
-    return <SvgCanvas rawSvg={svgMarkup} zoom={zoom} compact={!inModal} />;
+    return (
+      <SvgCanvas
+        svgHtml={svgData.html}
+        compact={!inModal}
+        zoomSlotEl={inModal ? modalZoomSlot : inlineZoomSlot}
+      />
+    );
   };
 
   return (
@@ -554,14 +683,20 @@ export const MermaidDiagram: React.FC<MermaidDiagramProps> = ({ code }) => {
             }}
             className="fixed inset-0 z-50 bg-zinc-950/55 backdrop-blur-xs flex items-center justify-center p-4 sm:p-6"
           >
-            <div className="w-full max-w-5xl max-h-[90vh] flex flex-col rounded-2xl overflow-hidden border border-[#DCD5C9] bg-[#FAF8F3] shadow-2xl">
+            <div className="w-full max-w-5xl h-[min(85vh,760px)] flex flex-col rounded-2xl overflow-hidden border border-[#DCD5C9] bg-[#FAF8F3] shadow-2xl">
               {renderToolbar(true)}
               <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
                 {renderBody(true)}
               </div>
+              <div className="px-3.5 py-1.5 bg-[#F2EDE3] border-t border-[#DCD5C9] flex items-center justify-between text-[10.5px] font-mono text-[#52525B]">
+                <span>
+                  Drag to pan · Scroll or pinch to zoom · Double-click to reset
+                </span>
+                <span className="hidden sm:inline">Esc to close</span>
+              </div>
             </div>
           </div>,
-          document.body
+          document.body,
         )}
     </>
   );

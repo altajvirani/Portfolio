@@ -6,49 +6,92 @@
     <meta name="theme-color" content="#F7F4EE" />
     <title>404 — Page Not Found | Altaj Virani</title>
     <link rel="icon" type="image/png" href="/assets/monogram-badge.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=JetBrains+Mono:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
     <style>
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
       body {
         margin: 0;
         min-height: 100dvh;
         display: flex;
         align-items: center;
         justify-content: center;
-        padding: 0;
-        background: #f7f4ee;
+        padding: 48px 16px;
+        background-color: #f7f4ee;
+        background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.032'/%3E%3C/svg%3E");
         color: #18181b;
-        font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        font-family:
+          "Plus Jakarta Sans",
+          ui-sans-serif,
+          system-ui,
+          -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          sans-serif;
+        -webkit-font-smoothing: antialiased;
       }
       .card {
-        max-width: 460px;
+        max-width: 448px;
         width: 100%;
-        background: #ffffff;
-        border: 1px solid #d8d0c1;
-        border-radius: 20px;
-        padding: 32px;
-        box-shadow: 0 14px 30px -12px rgba(24, 24, 27, 0.14);
+        background: linear-gradient(180deg, #ffffff 0%, #faf8f3 100%);
+        border: 1px solid #dcd5c9;
+        border-radius: 16px;
+        padding: 24px;
+        box-shadow:
+          0 1px 1px rgba(24, 24, 27, 0.04),
+          0 4px 10px -2px rgba(24, 24, 27, 0.05),
+          0 14px 28px -8px rgba(24, 24, 27, 0.08),
+          inset 0 1px 0 rgba(255, 255, 255, 0.95),
+          inset 0 -1px 0 rgba(24, 24, 27, 0.04);
         text-align: center;
       }
+      @media (min-width: 640px) {
+        body {
+          padding: 64px 24px;
+        }
+        .card {
+          padding: 32px;
+        }
+      }
       .code {
-        display: inline-block;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
         padding: 4px 12px;
         border-radius: 9999px;
-        background: #eff6ff;
-        border: 1px solid #93c5fd;
-        color: #1d4ed8;
-        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        background: #fef2f2;
+        border: 1px solid #fecaca;
+        color: #b91c1c;
+        font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
         font-size: 12px;
         font-weight: 700;
-        margin-bottom: 16px;
+        margin-bottom: 20px;
+      }
+      .code svg {
+        width: 14px;
+        height: 14px;
+        flex-shrink: 0;
       }
       h1 {
-        margin: 0 0 10px;
-        font-size: 26px;
-        letter-spacing: -0.02em;
+        margin: 0 0 12px;
+        font-family: "Bricolage Grotesque", "Plus Jakarta Sans", ui-sans-serif, sans-serif;
+        font-size: 24px;
+        font-weight: 800;
+        line-height: 1.2;
+        letter-spacing: -0.025em;
       }
       p {
         margin: 0 0 24px;
         font-size: 14px;
-        line-height: 1.6;
+        line-height: 1.625;
         color: #52525b;
       }
       .actions {
@@ -56,34 +99,85 @@
         gap: 12px;
         justify-content: center;
         flex-wrap: wrap;
+        padding-top: 4px;
       }
       a {
         text-decoration: none;
-        padding: 10px 18px;
+        min-height: 40px;
+        padding: 8px 16px;
         border-radius: 12px;
-        font-size: 13px;
+        font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 12px;
         font-weight: 700;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        transition: transform 0.12s ease, box-shadow 0.15s ease;
+      }
+      a svg {
+        width: 14px;
+        height: 14px;
+        flex-shrink: 0;
       }
       .primary {
-        background: #2563eb;
+        background: linear-gradient(180deg, #4b8df8 0%, #2563eb 62%, #1e54d6 100%);
         color: #ffffff;
+        border: 1px solid #1d4ed8;
+        box-shadow:
+          0 2px 4px rgba(37, 99, 235, 0.22),
+          0 8px 18px -4px rgba(37, 99, 235, 0.36),
+          inset 0 1px 0 rgba(255, 255, 255, 0.44),
+          inset 0 -1px 0 rgba(29, 78, 216, 0.4);
+      }
+      .primary:hover {
+        background: linear-gradient(180deg, #5c99fa 0%, #2b6bf0 62%, #1d4ed8 100%);
+      }
+      .primary:active {
+        transform: translateY(1px);
       }
       .secondary {
-        background: #f7f4ee;
+        background: linear-gradient(180deg, #ffffff 0%, #f5f0e7 100%);
         color: #18181b;
-        border: 1px solid #d8d0c1;
+        border: 1px solid #d6cec0;
+        padding: 8px 14px;
+        box-shadow:
+          0 1px 2px rgba(24, 24, 27, 0.06),
+          0 4px 10px -3px rgba(24, 24, 27, 0.08),
+          inset 0 1px 0 #ffffff,
+          inset 0 -1px 0 rgba(24, 24, 27, 0.04);
+      }
+      .secondary:hover {
+        background: linear-gradient(180deg, #ffffff 0%, #efe9dc 100%);
+        border-color: #c2b8a3;
+      }
+      .secondary:active {
+        transform: translateY(1px);
       }
     </style>
   </head>
   <body>
     <main class="card">
-      <div class="code">HTTP 404 · ROUTE NOT FOUND</div>
-      <h1>This page isn't in the portfolio index.</h1>
+      <div class="code">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
+          <path d="M12 9v4" />
+          <path d="M12 17h.01" />
+        </svg>
+        <span>HTTP 404 · Route Not Found</span>
+      </div>
+      <h1>Page Not Found</h1>
       <p>
-        The route you requested does not exist or has moved. Return to the main portfolio to explore projects, experience, and the Grounded AI Twin.
+        The route you requested does not exist or has moved. Return to the main
+        portfolio to explore projects, experience, and the Grounded AI Twin.
       </p>
       <div class="actions">
-        <a class="primary" href="/">Return Home</a>
+        <a class="primary" href="/">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m12 19-7-7 7-7" />
+            <path d="M19 12H5" />
+          </svg>
+          <span>Return Home</span>
+        </a>
         <a class="secondary" href="/privacy">Privacy</a>
         <a class="secondary" href="/terms">Terms</a>
       </div>

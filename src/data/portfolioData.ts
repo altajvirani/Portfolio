@@ -14,6 +14,7 @@ export const SOCIAL_LINKS = {
   x: "https://x.com/AltajVirani",
   instagram: "https://www.instagram.com/altajvirani",
   whatsapp: "https://wa.me/+917303934303",
+  phone: "+917303934303",
   email: "altajatwork@gmail.com",
   location: "Mumbai, India",
 };

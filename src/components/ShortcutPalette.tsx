@@ -16,6 +16,7 @@ import {
   Sparkles,
   Zap,
   Cpu,
+  Phone,
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { SOCIAL_LINKS } from "../data/portfolioData.ts";
@@ -274,13 +275,25 @@ export const ShortcutPalette: React.FC<ShortcutPaletteProps> = ({
       {
         id: "social-whatsapp",
         label: "Message Directly on WhatsApp",
-        hint: "+91 73039 34303 (opens WhatsApp conversation)",
+        hint: "Start a direct WhatsApp conversation with Altaj",
         group: "Direct Channels",
         shortcutKeys: ["W"],
         icon: <ExternalLink className="w-4 h-4 text-[#16A34A]" />,
         run: () => {
           onClose();
           window.open(SOCIAL_LINKS.whatsapp, "_blank", "noopener,noreferrer");
+        },
+      },
+      {
+        id: "social-call",
+        label: "Call Altaj Directly",
+        hint: "Open your phone dialer for a direct voice call",
+        group: "Direct Channels",
+        shortcutKeys: ["T"],
+        icon: <Phone className="w-4 h-4 text-[#059669]" />,
+        run: () => {
+          onClose();
+          window.location.href = `tel:${SOCIAL_LINKS.phone}`;
         },
       },
     ],
