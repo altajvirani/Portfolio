@@ -13,6 +13,10 @@ import {
   normalizeChatMarkdown,
 } from "./portfolioHelpers";
 import { WORK_EXPERIENCE, ORGANIZATION_PROFILES } from "../data/portfolioData";
+import {
+  resolveDirectChannelUrl,
+  handleContactRequest,
+} from "../../api/_lib/contactHandler";
 
 test("computeActiveSections highlights section containing focal line", () => {
   const active = computeActiveSections(
@@ -225,4 +229,86 @@ test("normalizeChatMarkdown converts Unicode bullets, isolates lists, and preser
     "```",
   ].join("\n");
   assert.equal(normalizeChatMarkdown(mermaidInput), mermaidInput);
+});
+
+test("resolveDirectChannelUrl reads call and whatsapp destinations strictly from env", () => {
+  assert.equal(resolveDirectChannelUrl("call", {}), null);
+  assert.equal(resolveDirectChannelUrl("whatsapp", {}), null);
+
+  assert.equal(
+    resolveDirectChannelUrl("call", { CONTACT_PHONE: "+1 (555) 010-2030" }),
+    "tel:+15550102030",
+  );
+  assert.equal(
+    resolveDirectChannelUrl("whatsapp", { CONTACT_PHONE: "+1 (555) 010-2030" }),
+    "https://wa.me/15550102030",
+  );
+  assert.equal(
+    resolveDirectChannelUrl("whatsapp", {
+      CONTACT_PHONE: "+15550102030",
+      CONTACT_WHATSAPP_URL: "https://wa.me/message/TESTSHORTCODE",
+    }),
+    "https://wa.me/message/TESTSHORTCODE",
+  );
+  assert.equal(
+    resolveDirectChannelUrl("call", { CONTACT_PHONE: "123" }),
+    null,
+  );
+});
+
+test("handleContactRequest blocks cross-origin and unverified channel resolution when Turnstile is active", async () => {
+  const getRes = await handleContactRequest(
+    new Request("https://portfolio.example/api/contact", { method: "GET" }),
+  );
+  assert.equal(getRes.status, 405);
+
+  const crossOriginRes = await handleContactRequest(
+    new Request("https://portfolio.example/api/contact", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "https://evil.example",
+      },
+      body: JSON.stringify({ action: "resolve-channel", channel: "call" }),
+    }),
+  );
+  assert.equal(crossOriginRes.status, 403);
+
+  const prevSecret = process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY;
+  const prevPhone = process.env.CONTACT_PHONE;
+  try {
+    process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY = "test-secret-key";
+    process.env.CONTACT_PHONE = "+15550102030";
+
+    const missingTokenRes = await handleContactRequest(
+      new Request("https://portfolio.example/api/contact", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Origin: "https://portfolio.example",
+        },
+        body: JSON.stringify({
+          action: "resolve-channel",
+          channel: "call",
+          turnstileToken: "",
+        }),
+      }),
+    );
+    assert.equal(missingTokenRes.status, 403);
+    const missingBody = (await missingTokenRes.json()) as {
+      verificationRequired?: boolean;
+    };
+    assert.equal(missingBody.verificationRequired, true);
+  } finally {
+    if (prevSecret === undefined) {
+      delete process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY;
+    } else {
+      process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY = prevSecret;
+    }
+    if (prevPhone === undefined) {
+      delete process.env.CONTACT_PHONE;
+    } else {
+      process.env.CONTACT_PHONE = prevPhone;
+    }
+  }
 });

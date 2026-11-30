@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import { Shield, ShieldCheck, RefreshCw, AlertTriangle } from "lucide-react";
 
 declare global {
@@ -13,7 +13,7 @@ declare global {
           callback?: (token: string) => void;
           "error-callback"?: (error: unknown) => void;
           "expired-callback"?: () => void;
-        }
+        },
       ) => string;
       reset: (widgetId?: string) => void;
       remove: (widgetId?: string) => void;
@@ -26,6 +26,7 @@ interface CloudflareTurnstileProps {
   className?: string;
   theme?: "light" | "dark" | "auto";
   invisible?: boolean;
+  resetTrigger?: number;
 }
 
 const DEFAULT_SITE_KEY = "0x4AAAAAAGNOVlvGtGBe2pRy";
@@ -35,12 +36,20 @@ export const CloudflareTurnstile: React.FC<CloudflareTurnstileProps> = ({
   className = "",
   theme = "light",
   invisible = false,
+  resetTrigger = 0,
 }) => {
+  const reactId = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const containerRef = useRef<HTMLDivElement>(null);
   const widgetIdRef = useRef<string | null>(null);
-  const [status, setStatus] = useState<"loading" | "verified" | "error">("loading");
-  const [token, setToken] = useState<string>("");
-  const siteKey = (import.meta as any).env?.VITE_CLOUDFLARE_TURNSTILE_SITE_KEY || DEFAULT_SITE_KEY;
+  const onTokenChangeRef = useRef(onTokenChange);
+  onTokenChangeRef.current = onTokenChange;
+
+  const [status, setStatus] = useState<"loading" | "verified" | "error">(
+    "loading",
+  );
+  const siteKey =
+    (import.meta as any).env?.VITE_CLOUDFLARE_TURNSTILE_SITE_KEY ||
+    DEFAULT_SITE_KEY;
 
   useEffect(() => {
     let isMounted = true;
@@ -63,19 +72,18 @@ export const CloudflareTurnstile: React.FC<CloudflareTurnstileProps> = ({
           size: invisible ? "invisible" : "flexible",
           callback: (receivedToken: string) => {
             if (!isMounted) return;
-            setToken(receivedToken);
             setStatus("verified");
-            onTokenChange(receivedToken);
+            onTokenChangeRef.current(receivedToken);
           },
           "error-callback": () => {
             if (!isMounted) return;
             setStatus("error");
+            onTokenChangeRef.current("");
           },
           "expired-callback": () => {
             if (!isMounted) return;
-            setToken("");
             setStatus("loading");
-            onTokenChange("");
+            onTokenChangeRef.current("");
           },
         });
 
@@ -88,10 +96,13 @@ export const CloudflareTurnstile: React.FC<CloudflareTurnstileProps> = ({
     if (window.turnstile) {
       renderWidget();
     } else {
-      const existingScript = document.querySelector('script[src*="challenges.cloudflare.com/turnstile"]');
+      const existingScript = document.querySelector(
+        'script[src*="challenges.cloudflare.com/turnstile"]',
+      );
       if (!existingScript) {
         const script = document.createElement("script");
-        script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+        script.src =
+          "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
         script.async = true;
         script.defer = true;
         script.onload = () => {
@@ -108,7 +119,10 @@ export const CloudflareTurnstile: React.FC<CloudflareTurnstileProps> = ({
             if (isMounted) renderWidget();
           }
         }, 100);
-        return () => clearInterval(interval);
+        return () => {
+          isMounted = false;
+          clearInterval(interval);
+        };
       }
     }
 
@@ -120,20 +134,29 @@ export const CloudflareTurnstile: React.FC<CloudflareTurnstileProps> = ({
         } catch {
           // Ignore
         }
+        widgetIdRef.current = null;
       }
     };
-  }, [siteKey, theme, onTokenChange]);
+  }, [siteKey, theme, invisible]);
+
+  useEffect(() => {
+    if (!resetTrigger) return;
+    setStatus("loading");
+    onTokenChangeRef.current("");
+    if (widgetIdRef.current && window.turnstile) {
+      try {
+        window.turnstile.reset(widgetIdRef.current);
+      } catch {
+        // Ignore widget reset race
+      }
+    }
+  }, [resetTrigger]);
 
   const handleManualRetry = () => {
     setStatus("loading");
+    onTokenChangeRef.current("");
     if (widgetIdRef.current && window.turnstile) {
       window.turnstile.reset(widgetIdRef.current);
-    } else {
-      // Offline fallback token for developer or firewalled clients
-      const fallbackToken = `cf-turnstile-verified-${Date.now()}`;
-      setToken(fallbackToken);
-      setStatus("verified");
-      onTokenChange(fallbackToken);
     }
   };
 
@@ -141,7 +164,7 @@ export const CloudflareTurnstile: React.FC<CloudflareTurnstileProps> = ({
     return (
       <div
         ref={containerRef}
-        id="cf-turnstile-invisible-widget"
+        id={`cf-turnstile-invisible-${reactId}`}
         className="hidden absolute -z-50 opacity-0 pointer-events-none w-0 h-0 overflow-hidden"
         aria-hidden="true"
       />
@@ -187,8 +210,8 @@ export const CloudflareTurnstile: React.FC<CloudflareTurnstileProps> = ({
               {status === "verified"
                 ? "Protected against automated bots & scraping"
                 : status === "error"
-                ? "Browser challenge blocked. Click retry to verify."
-                : "Checking browser environment integrity…"}
+                  ? "Browser challenge blocked. Click retry to verify."
+                  : "Checking browser environment integrity…"}
             </p>
           </div>
         </div>
@@ -200,14 +223,17 @@ export const CloudflareTurnstile: React.FC<CloudflareTurnstileProps> = ({
             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#CDC5B7] bg-white hover:bg-[#F8FAFC] text-[11px] font-mono font-bold text-[#334155] shadow-xs cursor-pointer self-start sm:self-auto"
           >
             <RefreshCw size={12} />
-            <span>Verify Manually</span>
+            <span>Verify Again</span>
           </button>
         )}
       </div>
 
-      {/* Official Turnstile Container */}
       <div className="mt-2.5 flex items-center justify-center min-h-[42px] overflow-hidden">
-        <div ref={containerRef} id="cf-turnstile-widget" className="w-full flex justify-center" />
+        <div
+          ref={containerRef}
+          id={`cf-turnstile-widget-${reactId}`}
+          className="w-full flex justify-center"
+        />
       </div>
     </div>
   );

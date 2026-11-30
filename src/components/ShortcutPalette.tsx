@@ -17,15 +17,26 @@ import {
   Zap,
   Cpu,
   Phone,
+  Loader2,
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { SOCIAL_LINKS } from "../data/portfolioData.ts";
+
+export interface DirectChannelLaunchResult {
+  ok: boolean;
+  verificationRequired?: boolean;
+  error?: string;
+}
 
 export interface ShortcutPaletteProps {
   isOpen: boolean;
   onClose: () => void;
   onOpenChat: () => void;
   onSelectSkill: (skillId: string) => void;
+  onLaunchChannel?: (
+    channel: "call" | "whatsapp",
+  ) => Promise<DirectChannelLaunchResult>;
+  resolvingChannel?: "call" | "whatsapp" | null;
 }
 
 interface ShortcutAction {
@@ -47,11 +58,25 @@ export const ShortcutPalette: React.FC<ShortcutPaletteProps> = ({
   onClose,
   onOpenChat,
   onSelectSkill,
+  onLaunchChannel,
+  resolvingChannel = null,
 }) => {
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const [copiedEmail, setCopiedEmail] = useState(false);
+  const [channelFeedback, setChannelFeedback] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  const handleDirectChannel = async (channel: "call" | "whatsapp") => {
+    if (!onLaunchChannel || resolvingChannel) return;
+    setChannelFeedback(null);
+    const result = await onLaunchChannel(channel);
+    if (result.ok || result.verificationRequired) {
+      onClose();
+    } else if (result.error) {
+      setChannelFeedback(result.error);
+    }
+  };
 
   const scrollToSection = (id: string) => {
     onClose();
@@ -274,30 +299,40 @@ export const ShortcutPalette: React.FC<ShortcutPaletteProps> = ({
       },
       {
         id: "social-whatsapp",
-        label: "Message Directly on WhatsApp",
+        label:
+          resolvingChannel === "whatsapp"
+            ? "Connecting to WhatsApp…"
+            : "Message Directly on WhatsApp",
         hint: "Start a direct WhatsApp conversation with Altaj",
         group: "Direct Channels",
         shortcutKeys: ["W"],
-        icon: <ExternalLink className="w-4 h-4 text-[#16A34A]" />,
-        run: () => {
-          onClose();
-          window.open(SOCIAL_LINKS.whatsapp, "_blank", "noopener,noreferrer");
-        },
+        icon:
+          resolvingChannel === "whatsapp" ? (
+            <Loader2 className="w-4 h-4 text-[#16A34A] animate-spin" />
+          ) : (
+            <ExternalLink className="w-4 h-4 text-[#16A34A]" />
+          ),
+        run: () => void handleDirectChannel("whatsapp"),
       },
       {
         id: "social-call",
-        label: "Call Altaj Directly",
+        label:
+          resolvingChannel === "call"
+            ? "Preparing Direct Call…"
+            : "Call Altaj Directly",
         hint: "Open your phone dialer for a direct voice call",
         group: "Direct Channels",
         shortcutKeys: ["T"],
-        icon: <Phone className="w-4 h-4 text-[#059669]" />,
-        run: () => {
-          onClose();
-          window.location.href = `tel:${SOCIAL_LINKS.phone}`;
-        },
+        icon:
+          resolvingChannel === "call" ? (
+            <Loader2 className="w-4 h-4 text-[#059669] animate-spin" />
+          ) : (
+            <Phone className="w-4 h-4 text-[#059669]" />
+          ),
+        run: () => void handleDirectChannel("call"),
       },
     ],
-    [copiedEmail, onClose, onOpenChat],
+    [copiedEmail, onClose, onOpenChat, onLaunchChannel, resolvingChannel],
   );
 
   const filtered = useMemo(() => {
@@ -315,6 +350,7 @@ export const ShortcutPalette: React.FC<ShortcutPaletteProps> = ({
     if (isOpen) {
       setQuery("");
       setActiveIndex(0);
+      setChannelFeedback(null);
       setTimeout(() => inputRef.current?.focus(), 40);
     }
   }, [isOpen]);
@@ -398,6 +434,14 @@ export const ShortcutPalette: React.FC<ShortcutPaletteProps> = ({
 
             {/* Results List */}
             <div className="max-h-[56vh] overflow-y-auto p-2.5 sm:p-3 space-y-1.5 paper-grain">
+              {channelFeedback && (
+                <div
+                  role="alert"
+                  className="mb-1.5 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-mono"
+                >
+                  {channelFeedback}
+                </div>
+              )}
               {filtered.length === 0 ? (
                 <div className="py-8 text-center text-xs font-mono text-[#52525B]">
                   No matching shortcuts found for &ldquo;{query}&rdquo;.

@@ -2,7 +2,7 @@ import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
-import { dispatchContactSubmission } from './api/_lib/contactHandler.ts';
+import { handleContactRequest } from './api/_lib/contactHandler.ts';
 import { handleAdminRequest } from './api/_lib/adminAuth.ts';
 import { seedInitialVersionsIfEmpty } from './api/_lib/versionEngine.ts';
 import { handleChatRequest } from './api/_lib/chatApi.ts';
@@ -78,8 +78,12 @@ async function startServer() {
   app.all('/api/admin', adminRoute);
   app.all('/api/mcp', adminRoute);
 
-  // Grounded LLM Chatbot API Endpoint
-  app.post('/api/chat', async (req, res) => {
+  const bridgeWebHandler = async (
+    req: express.Request,
+    res: express.Response,
+    handler: (request: Request) => Promise<Response>,
+    failureBody: Record<string, unknown>,
+  ) => {
     try {
       const protocol = typeof req.headers['x-forwarded-proto'] === 'string'
         ? req.headers['x-forwarded-proto']
@@ -90,7 +94,7 @@ async function startServer() {
         if (typeof value === 'string') headers.set(key, value);
         if (Array.isArray(value)) headers.set(key, value.join(', '));
       });
-      const result = await handleChatRequest(
+      const result = await handler(
         new Request(`${protocol}://${host}${req.originalUrl}`, {
           method: req.method,
           headers,
@@ -102,23 +106,16 @@ async function startServer() {
       res.send(await result.text());
     } catch (err: unknown) {
       const errorMessage = err instanceof Error ? err.message : 'Internal Server Error';
-      console.error('Error handling /api/chat:', err);
-      res.status(500).json({ error: errorMessage });
+      console.error(`Error handling ${req.originalUrl}:`, err);
+      res.status(500).json({ ...failureBody, error: errorMessage });
     }
-  });
+  };
 
-  // Contact Inquiry & Email Dispatch Endpoint
-  app.post('/api/contact', async (req, res) => {
-    try {
-      const origin = typeof req.headers.origin === 'string' ? req.headers.origin : undefined;
-      const result = await dispatchContactSubmission(req.body, origin);
-      res.status(result.status).json(result.body);
-    } catch (err: unknown) {
-      const errorMessage = err instanceof Error ? err.message : 'Internal Server Error';
-      console.error('Error handling /api/contact:', err);
-      res.status(500).json({ ok: false, error: errorMessage });
-    }
-  });
+  // Grounded LLM Chatbot API Endpoint
+  app.post('/api/chat', (req, res) => bridgeWebHandler(req, res, handleChatRequest, {}));
+
+  // Contact Inquiry & Protected Direct Channel Endpoint
+  app.post('/api/contact', (req, res) => bridgeWebHandler(req, res, handleContactRequest, { ok: false }));
 
   app.get('/api/health', (_req, res) => {
     res.json({

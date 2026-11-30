@@ -13,8 +13,6 @@ export const SOCIAL_LINKS = {
   stackoverflow: "https://stackoverflow.com/users/10182929/altaj-virani",
   x: "https://x.com/AltajVirani",
   instagram: "https://www.instagram.com/altajvirani",
-  whatsapp: "https://wa.me/+917303934303",
-  phone: "+917303934303",
   email: "altajatwork@gmail.com",
   location: "Mumbai, India",
 };

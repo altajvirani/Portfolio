@@ -19,7 +19,6 @@ import { motion } from "motion/react";
 import { SOCIAL_LINKS } from "../data/portfolioData.ts";
 import { HoverPopup } from "./HoverPopup.tsx";
 import { InteractiveEmphasis, MagneticTitle } from "./InteractiveText.tsx";
-import { CloudflareTurnstile } from "./CloudflareTurnstile.tsx";
 import { TactileSpinner } from "./TactileUI.tsx";
 
 const XIcon: React.FC<{ className?: string }> = ({ className }) => (
@@ -52,7 +51,23 @@ interface ContactSubmissionResult {
   yahooUrl: string;
 }
 
-export const ContactSection: React.FC = () => {
+interface ContactSectionProps {
+  turnstileToken?: string;
+  onRefreshTurnstile?: () => void;
+  onLaunchChannel?: (channel: "call" | "whatsapp") => void;
+  resolvingChannel?: "call" | "whatsapp" | null;
+  channelError?: string | null;
+  onClearChannelError?: () => void;
+}
+
+export const ContactSection: React.FC<ContactSectionProps> = ({
+  turnstileToken = "",
+  onRefreshTurnstile,
+  onLaunchChannel,
+  resolvingChannel = null,
+  channelError = null,
+  onClearChannelError,
+}) => {
   const [formData, setFormData] = useState({
     name: "",
     email: "",
@@ -60,7 +75,6 @@ export const ContactSection: React.FC = () => {
     message: "",
   });
   const [selectedClient, setSelectedClient] = useState<EmailClient>("gmail");
-  const [turnstileToken, setTurnstileToken] = useState("");
   const [isSending, setIsSending] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copiedEmail, setCopiedEmail] = useState(false);
@@ -181,6 +195,9 @@ export const ContactSection: React.FC = () => {
           "cf-turnstile-response": turnstileToken,
         }),
       });
+      if (turnstileToken) {
+        onRefreshTurnstile?.();
+      }
     } catch {
       // Non-blocking fire-and-forget
     }
@@ -281,7 +298,7 @@ export const ContactSection: React.FC = () => {
                   </motion.button>
                 </div>
 
-                {/* Direct Phone Call Tile (Number intentionally omitted from text and tooltip) */}
+                {/* Direct Phone Call Tile (Server-resolved after bot check; number never stored in client code or tooltip) */}
                 <HoverPopup
                   align="left"
                   className="w-full"
@@ -297,12 +314,14 @@ export const ContactSection: React.FC = () => {
                     </div>
                   }
                 >
-                  <motion.a
+                  <motion.button
+                    type="button"
                     whileHover={{ y: -1 }}
                     whileTap={{ scale: 0.99 }}
-                    href={`tel:${SOCIAL_LINKS.phone}`}
+                    disabled={resolvingChannel !== null}
+                    onClick={() => onLaunchChannel?.("call")}
                     aria-label="Call Altaj Virani directly"
-                    className="w-full flex items-center justify-between gap-2 p-3 rounded-xl bg-white paper-cutout-sm group hover:ring-2 hover:ring-[#6EE7B7]/70 transition-all cursor-pointer"
+                    className="w-full flex items-center justify-between gap-2 p-3 rounded-xl bg-white paper-cutout-sm group hover:ring-2 hover:ring-[#6EE7B7]/70 disabled:opacity-75 transition-all cursor-pointer text-left"
                   >
                     <div className="flex items-center gap-3 min-w-0 flex-1">
                       <div className="p-2 rounded-lg bg-[#ECFDF5] border border-[#6EE7B7] text-[#059669] shrink-0">
@@ -319,10 +338,19 @@ export const ContactSection: React.FC = () => {
                     </div>
 
                     <span className="min-h-[34px] px-2.5 py-1 rounded-lg bg-[#ECFDF5] border border-[#6EE7B7] group-hover:bg-[#D1FAE5] group-hover:border-[#059669] text-[11px] font-mono font-bold text-[#065F46] inline-flex items-center gap-1.5 shrink-0 transition-colors">
-                      <PhoneCall className="w-3 h-3 text-[#059669]" />
-                      <span>Call</span>
+                      {resolvingChannel === "call" ? (
+                        <>
+                          <Loader2 className="w-3 h-3 text-[#059669] animate-spin" />
+                          <span>Calling…</span>
+                        </>
+                      ) : (
+                        <>
+                          <PhoneCall className="w-3 h-3 text-[#059669]" />
+                          <span>Call</span>
+                        </>
+                      )}
                     </span>
-                  </motion.a>
+                  </motion.button>
                 </HoverPopup>
 
                 {/* Warm Kraft Paper Location Stamp Tile */}
@@ -450,18 +478,27 @@ export const ContactSection: React.FC = () => {
                     </div>
                   }
                 >
-                  <motion.a
+                  <motion.button
+                    type="button"
                     whileHover={{ y: -2, scale: 1.02 }}
                     whileTap={{ scale: 0.97 }}
-                    href={SOCIAL_LINKS.whatsapp}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                    disabled={resolvingChannel !== null}
+                    onClick={() => onLaunchChannel?.("whatsapp")}
                     aria-label="Message Altaj Virani on WhatsApp"
-                    className="w-full min-h-[42px] p-2.5 rounded-xl bg-[#ECFDF5] border border-[#6EE7B7] hover:bg-[#D1FAE5] hover:border-[#059669] shadow-xs text-[11px] sm:text-xs font-mono font-bold text-[#065F46] flex items-center gap-2 min-w-0 transition-all cursor-pointer"
+                    className="w-full min-h-[42px] p-2.5 rounded-xl bg-[#ECFDF5] border border-[#6EE7B7] hover:bg-[#D1FAE5] hover:border-[#059669] disabled:opacity-75 shadow-xs text-[11px] sm:text-xs font-mono font-bold text-[#065F46] flex items-center gap-2 min-w-0 transition-all cursor-pointer"
                   >
-                    <WhatsAppIcon className="w-4 h-4 text-[#059669] shrink-0" />
-                    <span className="truncate">WhatsApp</span>
-                  </motion.a>
+                    {resolvingChannel === "whatsapp" ? (
+                      <>
+                        <Loader2 className="w-4 h-4 text-[#059669] shrink-0 animate-spin" />
+                        <span className="truncate">Opening…</span>
+                      </>
+                    ) : (
+                      <>
+                        <WhatsAppIcon className="w-4 h-4 text-[#059669] shrink-0" />
+                        <span className="truncate">WhatsApp</span>
+                      </>
+                    )}
+                  </motion.button>
                 </HoverPopup>
 
                 {/* GitHub */}
@@ -521,6 +558,28 @@ export const ContactSection: React.FC = () => {
                   </motion.a>
                 </HoverPopup>
               </div>
+
+              {channelError && (
+                <div
+                  role="alert"
+                  className="mt-3 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-mono flex items-start justify-between gap-2"
+                >
+                  <div className="flex items-start gap-2 min-w-0">
+                    <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+                    <span>{channelError}</span>
+                  </div>
+                  {onClearChannelError && (
+                    <button
+                      type="button"
+                      onClick={onClearChannelError}
+                      className="text-amber-700 hover:text-amber-950 font-bold cursor-pointer shrink-0"
+                      aria-label="Dismiss notice"
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           </div>
 
@@ -762,12 +821,6 @@ export const ContactSection: React.FC = () => {
                     })}
                   </div>
                 </div>
-
-                {/* Cloudflare Turnstile Invisible Bot Protection */}
-                <CloudflareTurnstile
-                  invisible
-                  onTokenChange={setTurnstileToken}
-                />
 
                 <motion.button
                   type="submit"

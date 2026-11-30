@@ -2,7 +2,7 @@
 
 ### Software Engineer
 
-[altajatwork@gmail.com](mailto:altajatwork@gmail.com) | [+917303934303](tel:+917303934303) | Mumbai, India | [LinkedIn](https://www.linkedin.com/in/altajvirani/) | [GitHub](https://github.com/altajvirani)
+[altajatwork@gmail.com](mailto:altajatwork@gmail.com) | Mumbai, India | [LinkedIn](https://www.linkedin.com/in/altajvirani/) | [GitHub](https://github.com/altajvirani)
 
 ---
 
