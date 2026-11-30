@@ -26,10 +26,7 @@ function openResolvedChannelUrl(channel: DirectChannel, url: string) {
     window.location.assign(url);
     return;
   }
-  const popup = window.open(url, "_blank", "noopener,noreferrer");
-  if (!popup || popup.closed) {
-    window.location.assign(url);
-  }
+  window.open(url, "_blank", "noopener,noreferrer");
 }
 
 export default function App() {
