@@ -1,6 +1,11 @@
 // Cloudflare & Bot Mitigation Middleware
 // Provides threat signature filtering, malicious crawler blocking, rate limiting, and Cloudflare Turnstile verification.
 
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+
+export const HUMAN_SESSION_COOKIE_NAME = "portfolio_human_verified";
+const HUMAN_SESSION_TTL_SECONDS = 2 * 60 * 60; // 2 hours
+
 interface RateLimitEntry {
   count: number;
   resetAt: number;
@@ -176,4 +181,203 @@ export function applySecurityHeaders(headers: Headers): Headers {
   headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
   return headers;
+}
+
+function getHumanSessionHmacKey(secretOverride?: string): string | null {
+  const secret =
+    secretOverride?.trim() ||
+    process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY?.trim() ||
+    process.env.ADMIN_SESSION_SECRET?.trim() ||
+    "";
+  return secret ? `portfolio-human-v1:${secret}` : null;
+}
+
+function getUaFingerprint(request: Request): string {
+  return createHash("sha256")
+    .update(request.headers.get("user-agent") || "")
+    .digest("hex")
+    .slice(0, 16);
+}
+
+function parseCookieHeader(headerValue: string | null): Record<string, string> {
+  const cookies: Record<string, string> = {};
+  if (!headerValue) return cookies;
+  for (const part of headerValue.split(";")) {
+    const eqIndex = part.indexOf("=");
+    if (eqIndex <= 0) continue;
+    const key = part.slice(0, eqIndex).trim();
+    const rawVal = part.slice(eqIndex + 1).trim();
+    if (!key) continue;
+    try {
+      cookies[key] = decodeURIComponent(rawVal);
+    } catch {
+      cookies[key] = rawVal;
+    }
+  }
+  return cookies;
+}
+
+function isSecureRequest(request: Request): boolean {
+  const forwarded = request.headers.get("x-forwarded-proto");
+  if (typeof forwarded === "string") {
+    return forwarded.split(",")[0].trim().toLowerCase() === "https";
+  }
+  try {
+    return new URL(request.url).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+export function getAllowedOrigins(request: Request): Set<string> {
+  const origins = new Set<string>([new URL(request.url).origin]);
+  const appUrl = process.env.APP_URL?.trim();
+  if (appUrl && /^https?:\/\//i.test(appUrl)) {
+    try {
+      origins.add(new URL(appUrl).origin);
+    } catch {
+      // Ignore malformed APP_URL
+    }
+  }
+  return origins;
+}
+
+export function isSameOriginBrowserRequest(request: Request): boolean {
+  const allowed = getAllowedOrigins(request);
+  const origin = request.headers.get("origin");
+  if (origin) {
+    return allowed.has(origin.replace(/\/$/, ""));
+  }
+  const referer = request.headers.get("referer");
+  if (!referer) return false;
+  try {
+    return allowed.has(new URL(referer).origin);
+  } catch {
+    return false;
+  }
+}
+
+export function extractTurnstileToken(
+  record: Record<string, unknown> | null | undefined,
+): string {
+  if (!record || typeof record !== "object") return "";
+  if (typeof record.turnstileToken === "string" && record.turnstileToken.trim()) {
+    return record.turnstileToken.trim();
+  }
+  if (
+    typeof record["cf-turnstile-response"] === "string" &&
+    record["cf-turnstile-response"].trim()
+  ) {
+    return record["cf-turnstile-response"].trim();
+  }
+  return "";
+}
+
+export function issueHumanSessionCookie(
+  request: Request,
+  ttlSeconds: number = HUMAN_SESSION_TTL_SECONDS,
+  secretOverride?: string,
+): string | null {
+  const hmacKey = getHumanSessionHmacKey(secretOverride);
+  if (!hmacKey) return null;
+
+  const expiresAtSec = Math.floor(Date.now() / 1000) + ttlSeconds;
+  const uaHash = getUaFingerprint(request);
+  const payload = `${expiresAtSec}.${uaHash}`;
+  const signature = createHmac("sha256", hmacKey)
+    .update(payload)
+    .digest("hex");
+  const token = `${payload}.${signature}`;
+
+  const attrs = [
+    `${HUMAN_SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
+    "Path=/",
+    `Max-Age=${ttlSeconds}`,
+    "HttpOnly",
+    "SameSite=Lax",
+  ];
+  if (isSecureRequest(request)) {
+    attrs.push("Secure");
+  }
+  return attrs.join("; ");
+}
+
+export function hasValidHumanSessionCookie(
+  request: Request,
+  secretOverride?: string,
+): boolean {
+  const hmacKey = getHumanSessionHmacKey(secretOverride);
+  if (!hmacKey) return false;
+
+  const cookies = parseCookieHeader(request.headers.get("cookie"));
+  const token = cookies[HUMAN_SESSION_COOKIE_NAME];
+  if (!token) return false;
+
+  const parts = token.split(".");
+  if (parts.length !== 3) return false;
+  const [expRaw, uaHash, providedSig] = parts;
+  const expSec = Number(expRaw);
+  if (!Number.isFinite(expSec) || Math.floor(Date.now() / 1000) >= expSec) {
+    return false;
+  }
+
+  if (uaHash !== getUaFingerprint(request)) {
+    return false;
+  }
+
+  const expectedSig = createHmac("sha256", hmacKey)
+    .update(`${expRaw}.${uaHash}`)
+    .digest("hex");
+
+  const providedBuf = Buffer.from(providedSig, "utf8");
+  const expectedBuf = Buffer.from(expectedSig, "utf8");
+  if (providedBuf.length !== expectedBuf.length) return false;
+  return timingSafeEqual(providedBuf, expectedBuf);
+}
+
+/**
+ * Verifies once per browser session: accepts a valid signed HttpOnly cookie
+ * if present, otherwise validates a Cloudflare Turnstile token and issues a
+ * session cookie so subsequent Chat / WhatsApp / Call actions need zero extra clicks.
+ */
+export async function verifyHumanRequest(
+  request: Request,
+  turnstileToken: string,
+): Promise<
+  | {
+      ok: true;
+      via: "disabled" | "cookie" | "turnstile";
+      setCookieHeader?: string;
+    }
+  | { ok: false; verificationRequired: true; error: string }
+> {
+  if (!process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY) {
+    return { ok: true, via: "disabled" };
+  }
+
+  if (hasValidHumanSessionCookie(request)) {
+    return { ok: true, via: "cookie" };
+  }
+
+  const security = extractClientSecurityContext(request);
+  const verification = await verifyCloudflareTurnstile(
+    turnstileToken,
+    security.clientIp,
+  );
+  if (!verification.success) {
+    return {
+      ok: false,
+      verificationRequired: true,
+      error:
+        verification.error ||
+        "Human verification is required to complete this request.",
+    };
+  }
+
+  const setCookieHeader = issueHumanSessionCookie(request) || undefined;
+  return {
+    ok: true,
+    via: "turnstile",
+    ...(setCookieHeader ? { setCookieHeader } : {}),
+  };
 }

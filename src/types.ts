@@ -1,3 +1,5 @@
+import type { ContactAssistantAction } from './shared/contactChannels.ts';
+
 export interface OrganizationProfile {
   id: string;
   name: string;
@@ -101,5 +103,6 @@ export interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
   sources?: string[];
+  actions?: ContactAssistantAction[];
   timestamp: string;
 }

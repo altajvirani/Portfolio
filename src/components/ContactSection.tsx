@@ -20,6 +20,23 @@ import { SOCIAL_LINKS } from "../data/portfolioData.ts";
 import { HoverPopup } from "./HoverPopup.tsx";
 import { InteractiveEmphasis, MagneticTitle } from "./InteractiveText.tsx";
 import { TactileSpinner } from "./TactileUI.tsx";
+import {
+  type ComposerMode,
+  type DirectChannel,
+  type EmailClient,
+  type EmailClientUrls,
+  type EmailDraft,
+  type WhatsAppDraft,
+  EMAIL_CLIENTS,
+  WHATSAPP_PRESETS,
+  buildEmailClientUrls,
+  copyTextToClipboard,
+  formatWhatsAppMessage,
+  getEmailClientLabel,
+  openEmailClientWindow,
+  validateEmailInquiry,
+  validateWhatsAppInquiry,
+} from "../shared/contactChannels.ts";
 
 const XIcon: React.FC<{ className?: string }> = ({ className }) => (
   <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
@@ -39,25 +56,27 @@ const WhatsAppIcon: React.FC<{ className?: string }> = ({ className }) => (
   </svg>
 );
 
-type EmailClient = "default" | "gmail" | "outlook" | "yahoo";
-
-interface ContactSubmissionResult {
+interface ContactSubmissionResult extends EmailClientUrls {
   delivered: boolean;
-  channel: string;
+  channel: EmailClient;
   message: string;
-  mailtoUrl: string;
-  gmailUrl: string;
-  outlookUrl: string;
-  yahooUrl: string;
 }
 
 interface ContactSectionProps {
   turnstileToken?: string;
   onRefreshTurnstile?: () => void;
-  onLaunchChannel?: (channel: "call" | "whatsapp") => void;
-  resolvingChannel?: "call" | "whatsapp" | null;
+  onLaunchChannel?: (channel: DirectChannel, customText?: string) => void;
+  resolvingChannel?: DirectChannel | null;
   channelError?: string | null;
   onClearChannelError?: () => void;
+  composerMode?: ComposerMode;
+  onComposerModeChange?: (mode: ComposerMode) => void;
+  emailDraft?: EmailDraft;
+  onEmailDraftChange?: (draft: EmailDraft) => void;
+  selectedClient?: EmailClient;
+  onSelectedClientChange?: (client: EmailClient) => void;
+  whatsappDraft?: WhatsAppDraft;
+  onWhatsappDraftChange?: (draft: WhatsAppDraft) => void;
 }
 
 export const ContactSection: React.FC<ContactSectionProps> = ({
@@ -67,97 +86,68 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
   resolvingChannel = null,
   channelError = null,
   onClearChannelError,
+  composerMode: controlledMode,
+  onComposerModeChange,
+  emailDraft: controlledEmailDraft,
+  onEmailDraftChange,
+  selectedClient: controlledClient,
+  onSelectedClientChange,
+  whatsappDraft: controlledWhatsappDraft,
+  onWhatsappDraftChange,
 }) => {
-  const [formData, setFormData] = useState({
+  const [localMode, setLocalMode] = useState<ComposerMode>("email");
+  const [localEmailDraft, setLocalEmailDraft] = useState<EmailDraft>({
     name: "",
     email: "",
     subject: "",
     message: "",
   });
-  const [selectedClient, setSelectedClient] = useState<EmailClient>("gmail");
+  const [localClient, setLocalClient] = useState<EmailClient>("gmail");
+  const [localWhatsappDraft, setLocalWhatsappDraft] = useState<WhatsAppDraft>({
+    name: "",
+    message: "",
+  });
+
+  const activeMode = controlledMode ?? localMode;
+  const setActiveMode = onComposerModeChange ?? setLocalMode;
+  const formData = controlledEmailDraft ?? localEmailDraft;
+  const setFormData = onEmailDraftChange ?? setLocalEmailDraft;
+  const selectedClient = controlledClient ?? localClient;
+  const setSelectedClient = onSelectedClientChange ?? setLocalClient;
+  const whatsappDraft = controlledWhatsappDraft ?? localWhatsappDraft;
+  const setWhatsappDraft = onWhatsappDraftChange ?? setLocalWhatsappDraft;
+
   const [isSending, setIsSending] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copiedEmail, setCopiedEmail] = useState(false);
   const [copiedDraft, setCopiedDraft] = useState(false);
+  const [copiedWhatsapp, setCopiedWhatsapp] = useState(false);
   const [submissionResult, setSubmissionResult] =
     useState<ContactSubmissionResult | null>(null);
-
-  const getClientUrls = (data: typeof formData) => {
-    const recipient = SOCIAL_LINKS.email;
-    const subject =
-      data.subject.trim() || `Inquiry from ${data.name.trim()} via Portfolio`;
-    const body = `Hi Altaj,\n\n${data.message.trim()}\n\n---\nFrom: ${data.name.trim()} (${data.email.trim()})`;
-
-    return {
-      mailtoUrl: `mailto:${recipient}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`,
-      gmailUrl: `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(recipient)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`,
-      outlookUrl: `https://outlook.live.com/mail/0/deeplink/compose?to=${encodeURIComponent(recipient)}&subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`,
-      yahooUrl: `https://compose.mail.yahoo.com/?to=${encodeURIComponent(recipient)}&subj=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`,
-      formattedText: `To: ${recipient}\nSubject: ${subject}\n\n${body}`,
-    };
-  };
 
   const handleCopyEmail = async (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    let copied = false;
-
-    if (navigator.clipboard?.writeText) {
-      try {
-        await navigator.clipboard.writeText(SOCIAL_LINKS.email);
-        copied = true;
-      } catch {
-        copied = false;
-      }
+    const copied = await copyTextToClipboard(SOCIAL_LINKS.email);
+    if (copied) {
+      setCopiedEmail(true);
+      setTimeout(() => setCopiedEmail(false), 1800);
     }
-
-    if (!copied) {
-      try {
-        const textarea = document.createElement("textarea");
-        textarea.value = SOCIAL_LINKS.email;
-        textarea.setAttribute("readonly", "");
-        textarea.style.position = "fixed";
-        textarea.style.opacity = "0";
-        textarea.style.pointerEvents = "none";
-        document.body.appendChild(textarea);
-        textarea.select();
-        copied = document.execCommand("copy");
-        document.body.removeChild(textarea);
-      } catch {
-        copied = false;
-      }
-    }
-
-    setCopiedEmail(true);
-    setTimeout(() => setCopiedEmail(false), 1800);
   };
 
   const handleCopyDraft = async (text: string) => {
-    let copied = false;
-    if (navigator.clipboard?.writeText) {
-      try {
-        await navigator.clipboard.writeText(text);
-        copied = true;
-      } catch {
-        copied = false;
-      }
-    }
+    const copied = await copyTextToClipboard(text);
     setCopiedDraft(copied);
-    setTimeout(() => setCopiedDraft(false), 2000);
+    if (copied) {
+      setTimeout(() => setCopiedDraft(false), 2000);
+    }
   };
 
-  const openEmailClient = (
-    client: EmailClient,
-    urls: ReturnType<typeof getClientUrls>,
-  ) => {
-    if (client === "gmail") {
-      window.open(urls.gmailUrl, "_blank", "noopener,noreferrer");
-    } else if (client === "outlook") {
-      window.open(urls.outlookUrl, "_blank", "noopener,noreferrer");
-    } else if (client === "yahoo") {
-      window.open(urls.yahooUrl, "_blank", "noopener,noreferrer");
-    } else {
-      window.location.href = urls.mailtoUrl;
+  const handleCopyWhatsapp = async (text: string) => {
+    const copied = await copyTextToClipboard(text);
+    setCopiedWhatsapp(copied);
+    if (copied) {
+      setTimeout(() => setCopiedWhatsapp(false), 2000);
     }
   };
 
@@ -165,21 +155,24 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
     e.preventDefault();
     setErrorMsg(null);
 
-    if (
-      !formData.name.trim() ||
-      !formData.email.trim() ||
-      !formData.message.trim()
-    ) {
-      setErrorMsg("Please fill out your name, email address, and message.");
+    const validation = validateEmailInquiry({
+      ...formData,
+      client: selectedClient,
+    });
+    if (!validation.valid || !validation.sanitized) {
+      setErrorMsg(
+        validation.error ||
+          "Please fill out your name, email address, and message.",
+      );
       return;
     }
 
     setIsSending(true);
-    const urls = getClientUrls(formData);
+    const urls = buildEmailClientUrls(SOCIAL_LINKS.email, validation.sanitized);
 
     // 1. Immediately launch the email composer in the user's chosen client
     try {
-      openEmailClient(selectedClient, urls);
+      openEmailClientWindow(selectedClient, urls);
     } catch {
       // Fallback handled below
     }
@@ -190,7 +183,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          ...formData,
+          ...validation.sanitized,
           turnstileToken,
           "cf-turnstile-response": turnstileToken,
         }),
@@ -206,13 +199,26 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
       delivered: false,
       channel: selectedClient,
       message: `Your email is prepared for ${SOCIAL_LINKS.email}. Simply review and click Send in your email client to dispatch it directly from your own email address.`,
-      mailtoUrl: urls.mailtoUrl,
-      gmailUrl: urls.gmailUrl,
-      outlookUrl: urls.outlookUrl,
-      yahooUrl: urls.yahooUrl,
+      ...urls,
     });
 
     setIsSending(false);
+  };
+
+  const handleWhatsAppSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+
+    const validation = validateWhatsAppInquiry(whatsappDraft);
+    if (!validation.valid || !validation.sanitized) {
+      setErrorMsg(
+        validation.error || "Please write a message to send via WhatsApp.",
+      );
+      return;
+    }
+
+    const formatted = formatWhatsAppMessage(validation.sanitized);
+    onLaunchChannel?.("whatsapp", formatted);
   };
 
   return (
@@ -483,7 +489,14 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
                     whileHover={{ y: -2, scale: 1.02 }}
                     whileTap={{ scale: 0.97 }}
                     disabled={resolvingChannel !== null}
-                    onClick={() => onLaunchChannel?.("whatsapp")}
+                    onClick={() => {
+                      const customText =
+                        activeMode === "whatsapp" &&
+                        whatsappDraft.message.trim()
+                          ? formatWhatsAppMessage(whatsappDraft)
+                          : undefined;
+                      onLaunchChannel?.("whatsapp", customText);
+                    }}
                     aria-label="Message Altaj Virani on WhatsApp"
                     className="w-full min-h-[42px] p-2.5 rounded-xl bg-[#ECFDF5] border border-[#6EE7B7] hover:bg-[#D1FAE5] hover:border-[#059669] disabled:opacity-75 shadow-xs text-[11px] sm:text-xs font-mono font-bold text-[#065F46] flex items-center gap-2 min-w-0 transition-all cursor-pointer"
                   >
@@ -591,20 +604,225 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
               className="absolute top-0 inset-x-0 h-2.5 airmail-border"
             />
 
-            {submissionResult ? (
+            {/* Segmented Composer Mode Switch (Email Inquiry vs. Custom WhatsApp Message) */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-4 mb-4 border-b border-[#E5DFD5]">
+              <div
+                role="tablist"
+                aria-label="Contact Composer Mode"
+                className="inline-flex p-1 rounded-xl bg-[#F3EFE6] border border-[#D8D0C1] shadow-inner"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeMode === "email"}
+                  onClick={() => {
+                    setErrorMsg(null);
+                    setActiveMode("email");
+                  }}
+                  className={`px-3 py-1.5 rounded-lg font-mono text-[11px] font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+                    activeMode === "email"
+                      ? "bg-white text-[#18181B] border border-[#D4CBBF] shadow-xs"
+                      : "text-[#52525B] hover:text-[#18181B]"
+                  }`}
+                >
+                  <Mail className="w-3.5 h-3.5 text-[#2563EB]" />
+                  <span>Email Inquiry</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeMode === "whatsapp"}
+                  onClick={() => {
+                    setErrorMsg(null);
+                    setSubmissionResult(null);
+                    setActiveMode("whatsapp");
+                  }}
+                  className={`px-3 py-1.5 rounded-lg font-mono text-[11px] font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+                    activeMode === "whatsapp"
+                      ? "bg-[#ECFDF5] text-[#065F46] border border-[#6EE7B7] shadow-xs"
+                      : "text-[#52525B] hover:text-[#065F46]"
+                  }`}
+                >
+                  <WhatsAppIcon className="w-3.5 h-3.5 text-[#059669]" />
+                  <span>WhatsApp Message</span>
+                </button>
+              </div>
+              <span className="text-[10px] font-mono text-[#71717A] font-medium">
+                {activeMode === "email"
+                  ? "Synced with AI Twin drafts"
+                  : "Prefills private WhatsApp chat"}
+              </span>
+            </div>
+
+            {activeMode === "whatsapp" ? (
+              <form
+                onSubmit={handleWhatsAppSubmit}
+                className="space-y-4 h-full flex flex-col pt-1"
+              >
+                {(errorMsg || channelError) && (
+                  <div
+                    role="alert"
+                    className="p-3 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-xs font-mono text-[#B91C1C] flex items-center justify-between gap-2"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <AlertCircle className="w-4 h-4 text-[#DC2626] shrink-0" />
+                      <span>{errorMsg || channelError}</span>
+                    </div>
+                    {!errorMsg && onClearChannelError && (
+                      <button
+                        type="button"
+                        onClick={onClearChannelError}
+                        className="text-[#B91C1C] hover:text-[#7F1D1D] font-bold cursor-pointer shrink-0"
+                        aria-label="Dismiss notice"
+                      >
+                        ×
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                <div className="space-y-1.5">
+                  <span className="text-[11px] font-mono text-[#3F3F46] font-bold block">
+                    Quick Message Starters
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {WHATSAPP_PRESETS.map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => {
+                          setErrorMsg(null);
+                          setWhatsappDraft({
+                            ...whatsappDraft,
+                            message: preset.buildMessage(whatsappDraft.name),
+                          });
+                        }}
+                        className="px-2.5 py-1.5 rounded-lg border border-[#A7F3D0] bg-[#ECFDF5] hover:bg-[#D1FAE5] hover:border-[#059669] text-[11px] font-mono font-semibold text-[#065F46] transition-colors cursor-pointer"
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="whatsapp-name"
+                    className="text-[11px] font-mono text-[#3F3F46] font-bold block"
+                  >
+                    Your Name (Optional)
+                  </label>
+                  <input
+                    id="whatsapp-name"
+                    type="text"
+                    value={whatsappDraft.name}
+                    onChange={(e) =>
+                      setWhatsappDraft({
+                        ...whatsappDraft,
+                        name: e.target.value,
+                      })
+                    }
+                    placeholder="e.g. Alex Rivera"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#FBF8F1] border border-[#D8D0C1] shadow-[inset_0_2px_4px_rgba(24,24,27,0.06)] focus:bg-white focus:border-[#059669] focus:ring-2 focus:ring-[#059669]/20 focus:outline-none text-xs font-mono text-[#18181B] placeholder-[#71717A] transition-all"
+                  />
+                </div>
+
+                <div className="space-y-1.5 grow flex flex-col">
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="whatsapp-message"
+                      className="text-[11px] font-mono text-[#3F3F46] font-bold block"
+                    >
+                      WhatsApp Message *
+                    </label>
+                    <span className="text-[10px] font-mono text-[#71717A]">
+                      {whatsappDraft.message.trim()
+                        ? formatWhatsAppMessage(whatsappDraft).length
+                        : 0}
+                      /1800
+                    </span>
+                  </div>
+                  <textarea
+                    id="whatsapp-message"
+                    required
+                    rows={4}
+                    maxLength={1700}
+                    value={whatsappDraft.message}
+                    onChange={(e) => {
+                      if (errorMsg) setErrorMsg(null);
+                      setWhatsappDraft({
+                        ...whatsappDraft,
+                        message: e.target.value,
+                      });
+                    }}
+                    placeholder="Write your custom message for Altaj on WhatsApp — or ask the AI Twin to prepare one for you..."
+                    className="w-full grow min-h-[120px] px-3.5 py-2.5 rounded-xl bg-[#FBF8F1] border border-[#D8D0C1] shadow-[inset_0_2px_4px_rgba(24,24,27,0.06)] focus:bg-white focus:border-[#059669] focus:ring-2 focus:ring-[#059669]/20 focus:outline-none text-xs font-mono text-[#18181B] placeholder-[#71717A] resize-none transition-all"
+                  />
+                </div>
+
+                {whatsappDraft.message.trim().length > 0 && (
+                  <div className="p-3 rounded-xl bg-[#ECFDF5]/60 border border-[#A7F3D0] space-y-1">
+                    <div className="text-[10px] font-mono uppercase tracking-wider font-bold text-[#065F46]">
+                      Formatted WhatsApp Preview
+                    </div>
+                    <p className="text-[11px] font-mono text-[#18181B] whitespace-pre-wrap max-h-24 overflow-y-auto">
+                      {formatWhatsAppMessage(whatsappDraft)}
+                    </p>
+                  </div>
+                )}
+
+                <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+                  <motion.button
+                    type="submit"
+                    disabled={resolvingChannel !== null}
+                    whileHover={{ y: -2 }}
+                    whileTap={{ scale: 0.98 }}
+                    className="flex-1 min-h-[48px] px-4 py-3 rounded-xl bg-[#059669] hover:bg-[#047857] text-white border border-[#047857] shadow-[0_4px_0_#065F46] disabled:opacity-60 font-mono font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    {resolvingChannel === "whatsapp" ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>Verifying &amp; Opening WhatsApp…</span>
+                      </>
+                    ) : (
+                      <>
+                        <WhatsAppIcon className="w-4 h-4 text-white" />
+                        <span>Open in WhatsApp &rarr;</span>
+                      </>
+                    )}
+                  </motion.button>
+
+                  <button
+                    type="button"
+                    disabled={!whatsappDraft.message.trim()}
+                    onClick={() =>
+                      handleCopyWhatsapp(formatWhatsAppMessage(whatsappDraft))
+                    }
+                    className="min-h-[48px] px-4 py-3 rounded-xl skeuo-btn-ivory disabled:opacity-50 font-mono font-semibold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    {copiedWhatsapp ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-[#059669]" />
+                        <span className="text-[#059669] font-bold">
+                          Copied!
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5 text-[#52525B]" />
+                        <span>Copy Message</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </form>
+            ) : submissionResult ? (
               <div className="my-auto py-8 text-center space-y-4">
                 <div className="w-12 h-12 rounded-full bg-[#DCFCE7] border border-[#86EFAC] flex items-center justify-center mx-auto text-[#16A34A] shadow-xs">
                   <CheckCircle2 className="w-6 h-6" />
                 </div>
                 <h3 className="text-xl font-bold font-display text-[#18181B]">
-                  Opening in{" "}
-                  {submissionResult.channel === "gmail"
-                    ? "Gmail"
-                    : submissionResult.channel === "outlook"
-                      ? "Outlook"
-                      : submissionResult.channel === "yahoo"
-                        ? "Yahoo Mail"
-                        : "Your Email App"}
+                  Opening in {getEmailClientLabel(submissionResult.channel)}
                 </h3>
                 <p className="text-xs sm:text-sm text-[#52525B] max-w-md mx-auto leading-relaxed">
                   {submissionResult.message}
@@ -639,7 +857,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
                   <button
                     type="button"
                     onClick={() =>
-                      handleCopyDraft(getClientUrls(formData).formattedText)
+                      handleCopyDraft(submissionResult.formattedText)
                     }
                     className="min-h-[40px] px-3.5 py-2 rounded-xl skeuo-btn-ivory text-xs font-mono font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                   >
@@ -783,24 +1001,13 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
                     </span>
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                    {[
-                      { id: "gmail", label: "Gmail", desc: "Web Browser" },
-                      {
-                        id: "default",
-                        label: "Default App",
-                        desc: "Apple/Windows Mail",
-                      },
-                      { id: "outlook", label: "Outlook", desc: "Office 365" },
-                      { id: "yahoo", label: "Yahoo", desc: "Webmail" },
-                    ].map((client) => {
+                    {EMAIL_CLIENTS.map((client) => {
                       const isSelected = selectedClient === client.id;
                       return (
                         <button
                           key={client.id}
                           type="button"
-                          onClick={() =>
-                            setSelectedClient(client.id as EmailClient)
-                          }
+                          onClick={() => setSelectedClient(client.id)}
                           className={`p-2 rounded-xl text-left border transition-all cursor-pointer ${
                             isSelected
                               ? "bg-[#EFF6FF] border-[#2563EB] shadow-xs ring-1 ring-[#2563EB]/30 text-[#1E3A8A]"
@@ -838,15 +1045,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
                     <>
                       <Send className="w-3.5 h-3.5 text-white" />
                       <span>
-                        Compose in{" "}
-                        {selectedClient === "gmail"
-                          ? "Gmail"
-                          : selectedClient === "outlook"
-                            ? "Outlook"
-                            : selectedClient === "yahoo"
-                              ? "Yahoo Mail"
-                              : "Default Mail App"}{" "}
-                        &rarr;
+                        Compose in {getEmailClientLabel(selectedClient)} &rarr;
                       </span>
                     </>
                   )}

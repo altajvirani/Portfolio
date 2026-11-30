@@ -102,7 +102,11 @@ async function startServer() {
         }),
       );
       res.status(result.status);
-      result.headers.forEach((value, key) => res.setHeader(key, value));
+      const setCookies = result.headers.getSetCookie?.() || [];
+      result.headers.forEach((value, key) => {
+        if (key !== 'set-cookie') res.setHeader(key, value);
+      });
+      if (setCookies.length > 0) res.setHeader('Set-Cookie', setCookies);
       res.send(await result.text());
     } catch (err: unknown) {
       const errorMessage = err instanceof Error ? err.message : 'Internal Server Error';

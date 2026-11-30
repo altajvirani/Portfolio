@@ -15,11 +15,35 @@ import { motion } from "motion/react";
 import { ChatMessage } from "../types.ts";
 import { MarkdownRenderer } from "./MarkdownRenderer.tsx";
 import { TactileSpinner, SkeuoSkeleton } from "./TactileUI.tsx";
+import { ChatActionTray } from "./ChatActionTray.tsx";
+import {
+  type ChatUiContext,
+  type ContactAssistantAction,
+  type DirectChannel,
+  copyTextToClipboard,
+} from "../shared/contactChannels.ts";
 
 interface AgentChatbotProps {
   isModal?: boolean;
   onCloseModal?: () => void;
   initialQuery?: string;
+  uiContext?: ChatUiContext;
+  onSyncContactAction?: (
+    action: ContactAssistantAction,
+    opts?: { focusSection?: boolean },
+  ) => void;
+  onLaunchChannel?: (channel: DirectChannel, customText?: string) => void;
+  resolvingChannel?: DirectChannel | null;
+  getTurnstileToken?: () => Promise<string>;
+  onTokenUsed?: () => void;
+  onHumanVerified?: () => void;
+  onRequestVerification?: (
+    onVerified: (token: string) => void,
+    onCancel: () => void,
+  ) => void;
+  isVerificationPending?: boolean;
+  channelError?: string | null;
+  onClearChannelError?: () => void;
 }
 
 const SUGGESTED_QUERIES = [
@@ -29,12 +53,24 @@ const SUGGESTED_QUERIES = [
   "Tell me about SnapWright VS Code extension",
   "Summarize his IEEE research and AutoQA AI",
   "What is his education & Azure certification stack?",
+  "Help me draft a WhatsApp or email inquiry",
 ];
 
 export const AgentChatbot: React.FC<AgentChatbotProps> = ({
   isModal = false,
   onCloseModal,
   initialQuery = "",
+  uiContext,
+  onSyncContactAction,
+  onLaunchChannel,
+  resolvingChannel = null,
+  getTurnstileToken,
+  onTokenUsed,
+  onHumanVerified,
+  onRequestVerification,
+  isVerificationPending = false,
+  channelError = null,
+  onClearChannelError,
 }) => {
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
@@ -60,13 +96,13 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
   );
 
   useEffect(() => {
-    if (!isModal || !onCloseModal) return;
+    if (!isModal || !onCloseModal || isVerificationPending) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") onCloseModal();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isModal, onCloseModal]);
+  }, [isModal, onCloseModal, isVerificationPending]);
 
   const isFirstRender = useRef(true);
   useEffect(() => {
@@ -86,32 +122,18 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
     }
   }, [initialQuery]);
 
-  const handleSendMessage = async (textToSend?: string) => {
-    const query = (textToSend || input).trim();
-    if (!query || isLoading) return;
-
-    const userMessage: ChatMessage = {
-      id: `user-${Date.now()}`,
-      role: "user",
-      content: query,
-      timestamp: new Date().toLocaleTimeString([], {
-        hour: "2-digit",
-        minute: "2-digit",
-      }),
-    };
-
-    setMessages((prev) => [...prev, userMessage]);
-    setInput("");
-    setIsLoading(true);
-
+  const executeChatFetch = async (
+    query: string,
+    historyPayload: Array<{ role: "user" | "model"; text: string }>,
+    overrideToken?: string,
+  ): Promise<void> => {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 12000);
+    let handedOffToVerification = false;
 
     try {
-      const historyPayload = messages.slice(-4).map((m) => ({
-        role: m.role === "user" ? "user" : "model",
-        text: m.content,
-      }));
+      const turnstileToken =
+        overrideToken ?? (getTurnstileToken ? await getTurnstileToken() : "");
 
       const res = await fetch("/api/chat", {
         method: "POST",
@@ -121,24 +143,72 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
           message: query,
           history: historyPayload,
           conversationId: conversationIdRef.current,
+          ...(uiContext ? { uiContext } : {}),
+          ...(turnstileToken ? { turnstileToken } : {}),
         }),
       });
+
+      if (turnstileToken && !overrideToken) {
+        onTokenUsed?.();
+      }
 
       if (!res.ok) {
         let errMessage =
           "The chat service is momentarily unreachable. Please check your connection and try again, or reach out directly via the Contact section below.";
+        let verificationRequired = false;
         try {
           const errData = await res.json();
           if (errData?.error) {
             errMessage = errData.error;
           }
+          verificationRequired = Boolean(errData?.verificationRequired);
         } catch {
           // ignore
         }
+
+        if (
+          res.status === 403 &&
+          verificationRequired &&
+          onRequestVerification
+        ) {
+          handedOffToVerification = true;
+          clearTimeout(timeoutId);
+          setIsLoading(false);
+          onRequestVerification(
+            (solvedToken) => {
+              setIsLoading(true);
+              void executeChatFetch(query, historyPayload, solvedToken);
+            },
+            () => {
+              setIsLoading(false);
+              setMessages((prev) => [
+                ...prev,
+                {
+                  id: `assistant-${Date.now()}`,
+                  role: "assistant",
+                  content:
+                    "Quick human verification was cancelled. Send your question again whenever you're ready.",
+                  sources: ["altaj-virani-resume"],
+                  timestamp: new Date().toLocaleTimeString([], {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  }),
+                },
+              ]);
+            },
+          );
+          return;
+        }
+
         throw new Error(errMessage);
       }
 
+      onHumanVerified?.();
+
       const data = await res.json();
+      const actions: ContactAssistantAction[] = Array.isArray(data.actions)
+        ? data.actions
+        : [];
 
       const assistantMessage: ChatMessage = {
         id: `assistant-${Date.now()}`,
@@ -147,6 +217,7 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
           data.answer ||
           "The AI Twin is momentarily unavailable. Please reach out directly via the Contact section below.",
         sources: data.sources || ["altaj-virani-resume"],
+        ...(actions.length > 0 ? { actions } : {}),
         timestamp: new Date().toLocaleTimeString([], {
           hour: "2-digit",
           minute: "2-digit",
@@ -154,6 +225,12 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
       };
 
       setMessages((prev) => [...prev, assistantMessage]);
+
+      if (actions.length > 0 && onSyncContactAction) {
+        actions.forEach((action) =>
+          onSyncContactAction(action, { focusSection: false }),
+        );
+      }
     } catch (err: unknown) {
       const errorMessage =
         err instanceof Error
@@ -172,36 +249,43 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
       setMessages((prev) => [...prev, assistantMessage]);
     } finally {
       clearTimeout(timeoutId);
-      setIsLoading(false);
+      if (!handedOffToVerification) {
+        setIsLoading(false);
+      }
     }
   };
 
+  const handleSendMessage = async (textToSend?: string) => {
+    const query = (textToSend || input).trim();
+    if (!query || isLoading) return;
+
+    onClearChannelError?.();
+
+    const userMessage: ChatMessage = {
+      id: `user-${Date.now()}`,
+      role: "user",
+      content: query,
+      timestamp: new Date().toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+      }),
+    };
+
+    const historyPayload: Array<{ role: "user" | "model"; text: string }> =
+      messages.slice(-4).map((m) => ({
+        role: m.role === "user" ? "user" : "model",
+        text: m.content,
+      }));
+
+    setMessages((prev) => [...prev, userMessage]);
+    setInput("");
+    setIsLoading(true);
+
+    await executeChatFetch(query, historyPayload);
+  };
+
   const handleCopy = async (id: string, text: string) => {
-    let copied = false;
-    if (navigator.clipboard?.writeText) {
-      try {
-        await navigator.clipboard.writeText(text);
-        copied = true;
-      } catch {
-        copied = false;
-      }
-    }
-    if (!copied) {
-      try {
-        const textarea = document.createElement("textarea");
-        textarea.value = text;
-        textarea.setAttribute("readonly", "");
-        textarea.style.position = "fixed";
-        textarea.style.opacity = "0";
-        textarea.style.pointerEvents = "none";
-        document.body.appendChild(textarea);
-        textarea.select();
-        document.execCommand("copy");
-        document.body.removeChild(textarea);
-      } catch {
-        // Silent ignore
-      }
-    }
+    await copyTextToClipboard(text);
     setCopiedId(id);
     setTimeout(() => setCopiedId(null), 2000);
   };
@@ -329,7 +413,17 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
                 {isUser ? (
                   <div className="whitespace-pre-wrap">{msg.content}</div>
                 ) : (
-                  <MarkdownRenderer content={msg.content} />
+                  <>
+                    <MarkdownRenderer content={msg.content} />
+                    {msg.actions && msg.actions.length > 0 && (
+                      <ChatActionTray
+                        actions={msg.actions}
+                        onSyncToForm={onSyncContactAction}
+                        onLaunchChannel={onLaunchChannel}
+                        resolvingChannel={resolvingChannel}
+                      />
+                    )}
+                  </>
                 )}
 
                 {!isUser && (
@@ -406,6 +500,28 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
 
         <div ref={messagesEndRef} />
       </div>
+
+      {channelError && (
+        <div
+          role="alert"
+          className="px-3.5 py-2 bg-[#FFFBEB] border-t border-[#FDE68A] text-[11px] font-mono text-[#92400E] flex items-center justify-between gap-2"
+        >
+          <span className="inline-flex items-center gap-1.5 min-w-0">
+            <Shield className="w-3.5 h-3.5 text-[#D97706] shrink-0" />
+            <span className="truncate">{channelError}</span>
+          </span>
+          {onClearChannelError && (
+            <button
+              type="button"
+              onClick={onClearChannelError}
+              className="text-[#92400E] hover:text-[#451A03] font-bold px-1 cursor-pointer shrink-0"
+              aria-label="Dismiss alert"
+            >
+              ×
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Input Bar */}
       <form

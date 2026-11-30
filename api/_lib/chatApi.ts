@@ -2,7 +2,69 @@ import { normalizeConversationId } from "./chatMemory.ts";
 import { processAgentQuery } from "./groundingEngine.ts";
 import { createHash } from "node:crypto";
 import { checkChatRateLimit } from "./chatRateLimit.ts";
-import { evaluateThreatSignatures, applySecurityHeaders } from "./botProtection.ts";
+import {
+  evaluateThreatSignatures,
+  applySecurityHeaders,
+  extractTurnstileToken,
+  isSameOriginBrowserRequest,
+  verifyHumanRequest,
+} from "./botProtection.ts";
+import {
+  EMAIL_CLIENTS,
+  type ChatUiContext,
+  type ComposerMode,
+  type EmailClient,
+} from "../../src/shared/contactChannels.ts";
+
+function sanitizeStringField(val: unknown, maxLen: number): string | undefined {
+  return typeof val === "string" && val.trim()
+    ? val.trim().slice(0, maxLen)
+    : undefined;
+}
+
+function sanitizeChatUiContext(raw: unknown): ChatUiContext | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const obj = raw as Record<string, unknown>;
+  const composerMode: ComposerMode | undefined =
+    obj.composerMode === "email" || obj.composerMode === "whatsapp"
+      ? obj.composerMode
+      : undefined;
+  const allowedClients = new Set(EMAIL_CLIENTS.map((c) => c.id));
+  const selectedEmailClient: EmailClient | undefined =
+    typeof obj.selectedEmailClient === "string" &&
+    allowedClients.has(obj.selectedEmailClient as EmailClient)
+      ? (obj.selectedEmailClient as EmailClient)
+      : undefined;
+
+  const emailObj =
+    obj.emailDraft && typeof obj.emailDraft === "object"
+      ? (obj.emailDraft as Record<string, unknown>)
+      : undefined;
+  const emailDraft = emailObj
+    ? {
+        name: sanitizeStringField(emailObj.name, 120),
+        email: sanitizeStringField(emailObj.email, 160),
+        subject: sanitizeStringField(emailObj.subject, 180),
+        message: sanitizeStringField(emailObj.message, 1500),
+      }
+    : undefined;
+
+  const waObj =
+    obj.whatsappDraft && typeof obj.whatsappDraft === "object"
+      ? (obj.whatsappDraft as Record<string, unknown>)
+      : undefined;
+  const whatsappDraft = waObj
+    ? {
+        name: sanitizeStringField(waObj.name, 120),
+        message: sanitizeStringField(waObj.message, 1200),
+      }
+    : undefined;
+
+  if (!composerMode && !selectedEmailClient && !emailDraft && !whatsappDraft) {
+    return undefined;
+  }
+  return { composerMode, selectedEmailClient, emailDraft, whatsappDraft };
+}
 
 function jsonResponse(body: unknown, status = 200, extraHeaders?: Record<string, string>) {
   const headers = new Headers({
@@ -24,24 +86,38 @@ export async function handleChatRequest(request: Request) {
   if (threat.blocked) {
     return jsonResponse({ error: "Access Denied by Security Policy.", reason: threat.reason }, 403);
   }
-  const origin = request.headers.get("origin");
-  const expectedOrigin = (process.env.APP_URL || new URL(request.url).origin).replace(/\/$/, "");
-  if (origin && origin.replace(/\/$/, "") !== expectedOrigin) {
+  if (!isSameOriginBrowserRequest(request)) {
     return jsonResponse({ error: "Chat requests must originate from this portfolio." }, 403);
   }
-  const referer = request.headers.get("referer");
-  if (!origin && !referer) {
-    return jsonResponse({ error: "Chat requests must originate from this portfolio." }, 403);
+  let payload: {
+    message?: unknown;
+    history?: unknown;
+    conversationId?: unknown;
+    uiContext?: unknown;
+    turnstileToken?: unknown;
+    "cf-turnstile-response"?: unknown;
+  };
+  try {
+    payload = await request.json() as typeof payload;
+  } catch {
+    return jsonResponse({ error: "Request body must be valid JSON." }, 400);
   }
-  if (!origin && referer) {
-    try {
-      if (new URL(referer).origin !== expectedOrigin) {
-        return jsonResponse({ error: "Chat requests must originate from this portfolio." }, 403);
-      }
-    } catch {
-      return jsonResponse({ error: "Invalid request origin." }, 403);
-    }
+
+  const turnstileToken = extractTurnstileToken(
+    payload as Record<string, unknown>,
+  );
+
+  const humanCheck = await verifyHumanRequest(request, turnstileToken);
+  if (!humanCheck.ok) {
+    return jsonResponse(
+      {
+        error: humanCheck.error,
+        verificationRequired: true,
+      },
+      403,
+    );
   }
+
   const forwardedFor = request.headers.get("x-forwarded-for");
   const ip = forwardedFor?.split(",")[0]?.trim()
     || request.headers.get("x-real-ip")
@@ -60,14 +136,13 @@ export async function handleChatRequest(request: Request) {
         reason: limit.reason,
       },
       429,
-      { "Retry-After": String(limit.retryAfterSeconds) },
+      {
+        "Retry-After": String(limit.retryAfterSeconds),
+        ...(humanCheck.setCookieHeader
+          ? { "Set-Cookie": humanCheck.setCookieHeader }
+          : {}),
+      },
     );
-  }
-  let payload: { message?: unknown; history?: unknown; conversationId?: unknown };
-  try {
-    payload = await request.json() as typeof payload;
-  } catch {
-    return jsonResponse({ error: "Request body must be valid JSON." }, 400);
   }
   if (typeof payload.message !== "string" || !payload.message.trim()) {
     return jsonResponse({ error: "A message is required." }, 400);
@@ -86,6 +161,18 @@ export async function handleChatRequest(request: Request) {
       .map((item) => ({ role: item.role, text: item.text.slice(0, 4000) }))
     : [];
   const conversationId = normalizeConversationId(payload.conversationId);
-  const result = await processAgentQuery(payload.message.trim(), history, conversationId);
-  return jsonResponse({ ...result, conversationId });
+  const uiContext = sanitizeChatUiContext(payload.uiContext);
+  const result = await processAgentQuery(
+    payload.message.trim(),
+    history,
+    conversationId,
+    uiContext,
+  );
+  return jsonResponse(
+    { ...result, conversationId },
+    200,
+    humanCheck.setCookieHeader
+      ? { "Set-Cookie": humanCheck.setCookieHeader }
+      : undefined,
+  );
 }

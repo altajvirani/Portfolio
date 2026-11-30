@@ -9,8 +9,11 @@ declare global {
         options: {
           sitekey: string;
           theme?: "light" | "dark" | "auto";
-          size?: "normal" | "compact" | "flexible" | "invisible";
+          appearance?: "always" | "execute" | "interaction-only";
+          size?: "normal" | "compact" | "flexible";
           callback?: (token: string) => void;
+          "before-interactive-callback"?: () => void;
+          "after-interactive-callback"?: () => void;
           "error-callback"?: (error: unknown) => void;
           "expired-callback"?: () => void;
         },
@@ -23,9 +26,12 @@ declare global {
 
 interface CloudflareTurnstileProps {
   onTokenChange: (token: string) => void;
+  onInteractiveChange?: (required: boolean) => void;
+  onStatusChange?: (status: "loading" | "verified" | "error") => void;
   className?: string;
   theme?: "light" | "dark" | "auto";
   invisible?: boolean;
+  variant?: "card" | "embedded";
   resetTrigger?: number;
 }
 
@@ -33,20 +39,34 @@ const DEFAULT_SITE_KEY = "0x4AAAAAAGNOVlvGtGBe2pRy";
 
 export const CloudflareTurnstile: React.FC<CloudflareTurnstileProps> = ({
   onTokenChange,
+  onInteractiveChange,
+  onStatusChange,
   className = "",
   theme = "light",
   invisible = false,
+  variant = "card",
   resetTrigger = 0,
 }) => {
   const reactId = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const containerRef = useRef<HTMLDivElement>(null);
   const widgetIdRef = useRef<string | null>(null);
   const onTokenChangeRef = useRef(onTokenChange);
+  const onInteractiveChangeRef = useRef(onInteractiveChange);
+  const onStatusChangeRef = useRef(onStatusChange);
   onTokenChangeRef.current = onTokenChange;
+  onInteractiveChangeRef.current = onInteractiveChange;
+  onStatusChangeRef.current = onStatusChange;
 
   const [status, setStatus] = useState<"loading" | "verified" | "error">(
     "loading",
   );
+  const [interactiveRequired, setInteractiveRequired] = useState(false);
+
+  const updateStatus = (next: "loading" | "verified" | "error") => {
+    setStatus(next);
+    onStatusChangeRef.current?.(next);
+  };
+
   const siteKey =
     (import.meta as any).env?.VITE_CLOUDFLARE_TURNSTILE_SITE_KEY ||
     DEFAULT_SITE_KEY;
@@ -69,20 +89,38 @@ export const CloudflareTurnstile: React.FC<CloudflareTurnstileProps> = ({
         const id = window.turnstile.render(containerRef.current, {
           sitekey: siteKey,
           theme,
-          size: invisible ? "invisible" : "flexible",
+          appearance: invisible ? "interaction-only" : "always",
+          size: "normal",
           callback: (receivedToken: string) => {
             if (!isMounted) return;
-            setStatus("verified");
+            setInteractiveRequired(false);
+            updateStatus("verified");
+            onInteractiveChangeRef.current?.(false);
             onTokenChangeRef.current(receivedToken);
+          },
+          "before-interactive-callback": () => {
+            if (!isMounted) return;
+            setInteractiveRequired(true);
+            onInteractiveChangeRef.current?.(true);
+            if (invisible) {
+              // Never render an unexpected checkbox over Hero; surface our unified modal on action instead.
+              updateStatus("error");
+              onTokenChangeRef.current("");
+            }
+          },
+          "after-interactive-callback": () => {
+            if (!isMounted) return;
+            setInteractiveRequired(false);
+            onInteractiveChangeRef.current?.(false);
           },
           "error-callback": () => {
             if (!isMounted) return;
-            setStatus("error");
+            updateStatus("error");
             onTokenChangeRef.current("");
           },
           "expired-callback": () => {
             if (!isMounted) return;
-            setStatus("loading");
+            updateStatus("loading");
             onTokenChangeRef.current("");
           },
         });
@@ -109,7 +147,7 @@ export const CloudflareTurnstile: React.FC<CloudflareTurnstileProps> = ({
           if (isMounted) renderWidget();
         };
         script.onerror = () => {
-          if (isMounted) setStatus("error");
+          if (isMounted) updateStatus("error");
         };
         document.head.appendChild(script);
       } else {
@@ -141,7 +179,9 @@ export const CloudflareTurnstile: React.FC<CloudflareTurnstileProps> = ({
 
   useEffect(() => {
     if (!resetTrigger) return;
-    setStatus("loading");
+    setInteractiveRequired(false);
+    updateStatus("loading");
+    onInteractiveChangeRef.current?.(false);
     onTokenChangeRef.current("");
     if (widgetIdRef.current && window.turnstile) {
       try {
@@ -153,7 +193,9 @@ export const CloudflareTurnstile: React.FC<CloudflareTurnstileProps> = ({
   }, [resetTrigger]);
 
   const handleManualRetry = () => {
-    setStatus("loading");
+    setInteractiveRequired(false);
+    updateStatus("loading");
+    onInteractiveChangeRef.current?.(false);
     onTokenChangeRef.current("");
     if (widgetIdRef.current && window.turnstile) {
       window.turnstile.reset(widgetIdRef.current);
@@ -161,22 +203,64 @@ export const CloudflareTurnstile: React.FC<CloudflareTurnstileProps> = ({
   };
 
   if (invisible) {
+    // Keep non-hidden in normal viewport flow while interaction-only stays collapsed;
+    // hide immediately if Cloudflare asks for interactive UI so Hero stays clean.
     return (
       <div
         ref={containerRef}
-        id={`cf-turnstile-invisible-${reactId}`}
-        className="hidden absolute -z-50 opacity-0 pointer-events-none w-0 h-0 overflow-hidden"
+        id={`cf-turnstile-silent-${reactId}`}
+        className={
+          interactiveRequired
+            ? "hidden"
+            : "fixed bottom-0 left-0 z-10 pointer-events-none"
+        }
         aria-hidden="true"
       />
     );
   }
 
+  if (variant === "embedded") {
+    return (
+      <div className={`space-y-3 ${className}`}>
+        <div className="flex flex-col items-center justify-center rounded-xl border border-[#E5DFD5] bg-[#FAF8F4] px-3 py-3.5 min-h-[96px]">
+          <div
+            ref={containerRef}
+            id={`cf-turnstile-widget-${reactId}`}
+            className="flex justify-center"
+          />
+          {status === "loading" && (
+            <p className="mt-2 text-[11px] font-mono text-[#64748B] text-center">
+              Running quick Cloudflare verification…
+            </p>
+          )}
+        </div>
+
+        {status === "error" && (
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3 py-2.5 text-xs">
+            <div className="flex items-center gap-2 text-[#B91C1C] font-mono leading-snug">
+              <AlertTriangle className="w-4 h-4 text-[#DC2626] shrink-0" />
+              <span>Security check couldn&apos;t load. Please retry.</span>
+            </div>
+            <button
+              type="button"
+              onClick={handleManualRetry}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#D4CBBF] bg-white hover:bg-[#FAF8F5] text-[11px] font-mono font-bold text-[#18181B] shadow-2xs shrink-0 cursor-pointer"
+            >
+              <RefreshCw size={12} />
+              <span>Retry</span>
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div
-      className={`rounded-xl border border-[#DCD5C9] bg-[#FFFDF9] p-3 shadow-2xs transition-all ${className}`}
+      className={`rounded-xl border border-[#DCD5C9] bg-[#FFFDF9] p-3.5 shadow-2xs transition-all ${className}`}
     >
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-        <div className="flex items-center gap-2 min-w-0">
+        <div className="flex items-center gap-2.5 min-w-0">
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] text-[#2563EB]">
             {status === "verified" ? (
               <ShieldCheck className="w-4 h-4 text-[#059669]" />
@@ -187,8 +271,8 @@ export const CloudflareTurnstile: React.FC<CloudflareTurnstileProps> = ({
             )}
           </div>
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-mono font-bold text-[#18181B] truncate">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-mono font-bold text-[#18181B]">
                 Cloudflare Turnstile Defense
               </span>
               {status === "verified" ? (
@@ -206,11 +290,11 @@ export const CloudflareTurnstile: React.FC<CloudflareTurnstileProps> = ({
                 </span>
               )}
             </div>
-            <p className="text-[10px] text-[#64748B] font-mono truncate">
+            <p className="text-[11px] text-[#64748B] font-mono leading-snug">
               {status === "verified"
-                ? "Protected against automated bots & scraping"
+                ? "Verified once — protected against automated scraping."
                 : status === "error"
-                  ? "Browser challenge blocked. Click retry to verify."
+                  ? "Verification challenge didn't complete. Please retry."
                   : "Checking browser environment integrity…"}
             </p>
           </div>
@@ -228,11 +312,11 @@ export const CloudflareTurnstile: React.FC<CloudflareTurnstileProps> = ({
         )}
       </div>
 
-      <div className="mt-2.5 flex items-center justify-center min-h-[42px] overflow-hidden">
+      <div className="mt-3 flex items-center justify-center min-h-[65px] overflow-x-auto">
         <div
           ref={containerRef}
           id={`cf-turnstile-widget-${reactId}`}
-          className="w-full flex justify-center"
+          className="flex justify-center"
         />
       </div>
     </div>

@@ -4,28 +4,20 @@ import {
   checkRateLimit,
   evaluateThreatSignatures,
   extractClientSecurityContext,
+  extractTurnstileToken,
+  isSameOriginBrowserRequest,
   verifyCloudflareTurnstile,
+  verifyHumanRequest,
 } from "./botProtection.ts";
+import {
+  DEFAULT_RECIPIENT_EMAIL,
+  appendWhatsAppMessageParam,
+  buildEmailClientUrls,
+  validateEmailInquiry,
+  type DirectChannel,
+} from "../../src/shared/contactChannels.ts";
 
-export type DirectChannel = "call" | "whatsapp";
-
-export interface ContactPayload {
-  name: string;
-  email: string;
-  subject?: string;
-  message: string;
-}
-
-export interface ValidationResult {
-  valid: boolean;
-  error?: string;
-  sanitized?: {
-    name: string;
-    email: string;
-    subject: string;
-    message: string;
-  };
-}
+export { type DirectChannel };
 
 export interface ContactSubmissionResponse {
   ok: boolean;
@@ -40,9 +32,6 @@ export interface ContactSubmissionResponse {
   error?: string;
 }
 
-const DEFAULT_RECIPIENT = "altajatwork@gmail.com";
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
 function normalizePhoneForTel(raw: string): string | null {
   const cleaned = raw
     .trim()
@@ -50,21 +39,22 @@ function normalizePhoneForTel(raw: string): string | null {
     .replace(/[^\d+]/g, "");
   const digits = cleaned.replace(/\D/g, "");
   if (digits.length < 7 || digits.length > 15) return null;
-  const e164 = cleaned.startsWith("+") ? `+${digits}` : `+${digits}`;
-  return `tel:${e164}`;
+  return `tel:+${digits}`;
 }
 
 /**
  * Resolves a protected direct channel URL strictly from server environment variables
- * so phone digits are never embedded in client source code or built JS bundles.
+ * so phone digits never appear in client source code or built JS bundles.
  */
-export function resolveDirectChannelUrl(
+export function resolveDirectChannelDestination(
   channel: DirectChannel,
   env: Record<string, string | undefined> = process.env,
-): string | null {
+  customText?: string,
+): { url: string; prefillSupported: boolean } | null {
   if (channel === "call") {
     const rawPhone = env.CONTACT_PHONE?.trim();
-    return rawPhone ? normalizePhoneForTel(rawPhone) : null;
+    const telUrl = rawPhone ? normalizePhoneForTel(rawPhone) : null;
+    return telUrl ? { url: telUrl, prefillSupported: false } : null;
   }
 
   const rawWaUrl = env.CONTACT_WHATSAPP_URL?.trim();
@@ -73,10 +63,11 @@ export function resolveDirectChannelUrl(
       const parsed = new URL(rawWaUrl);
       if (
         parsed.protocol === "https:" &&
-        (parsed.hostname === "wa.me" || parsed.hostname === "api.whatsapp.com") &&
+        (parsed.hostname === "wa.me" ||
+          parsed.hostname === "api.whatsapp.com") &&
         parsed.pathname.length > 1
       ) {
-        return parsed.toString();
+        return appendWhatsAppMessageParam(parsed.toString(), customText);
       }
     } catch {
       // Fall back to digit-based derivation below
@@ -88,79 +79,16 @@ export function resolveDirectChannelUrl(
   if (!rawNumber) return null;
   const digits = rawNumber.replace(/\D/g, "");
   if (digits.length < 7 || digits.length > 15) return null;
-  return `https://wa.me/${digits}`;
+  return appendWhatsAppMessageParam(`https://wa.me/${digits}`, customText);
 }
 
-export function validateContactPayload(raw: unknown): ValidationResult {
-  if (!raw || typeof raw !== "object") {
-    return { valid: false, error: "Invalid request payload." };
-  }
-
-  const record = raw as Record<string, unknown>;
-  const name = typeof record.name === "string" ? record.name.trim() : "";
-  const email = typeof record.email === "string" ? record.email.trim() : "";
-  const subject =
-    typeof record.subject === "string" ? record.subject.trim() : "";
-  const message =
-    typeof record.message === "string" ? record.message.trim() : "";
-
-  if (name.length < 2) {
-    return {
-      valid: false,
-      error: "Please enter your name (at least 2 characters).",
-    };
-  }
-  if (!EMAIL_REGEX.test(email)) {
-    return { valid: false, error: "Please enter a valid email address." };
-  }
-  if (message.length < 5) {
-    return {
-      valid: false,
-      error: "Please enter a message (at least 5 characters).",
-    };
-  }
-
-  return {
-    valid: true,
-    sanitized: {
-      name: name.slice(0, 120),
-      email: email.slice(0, 160),
-      subject: (subject || `Portfolio Inquiry from ${name}`).slice(0, 180),
-      message: message.slice(0, 4000),
-    },
-  };
-}
-
-export function buildMailtoUrl(
-  recipient: string,
-  data: { name: string; email: string; subject: string; message: string },
-): string {
-  const body = `From: ${data.name} (${data.email})\n\n${data.message}`;
-  return `mailto:${recipient}?subject=${encodeURIComponent(data.subject)}&body=${encodeURIComponent(body)}`;
-}
-
-export function buildGmailComposeUrl(
-  recipient: string,
-  data: { name: string; email: string; subject: string; message: string },
-): string {
-  const body = `From: ${data.name} (${data.email})\n\n${data.message}`;
-  return `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(recipient)}&su=${encodeURIComponent(data.subject)}&body=${encodeURIComponent(body)}`;
-}
-
-export function buildOutlookComposeUrl(
-  recipient: string,
-  data: { name: string; email: string; subject: string; message: string },
-): string {
-  const body = `From: ${data.name} (${data.email})\n\n${data.message}`;
-  return `https://outlook.live.com/mail/0/deeplink/compose?to=${encodeURIComponent(recipient)}&subject=${encodeURIComponent(data.subject)}&body=${encodeURIComponent(body)}`;
-}
-
-export function buildYahooComposeUrl(
-  recipient: string,
-  data: { name: string; email: string; subject: string; message: string },
-): string {
-  const body = `From: ${data.name} (${data.email})\n\n${data.message}`;
-  return `https://compose.mail.yahoo.com/?to=${encodeURIComponent(recipient)}&subj=${encodeURIComponent(data.subject)}&body=${encodeURIComponent(body)}`;
+/** Convenience wrapper returning only the resolved URL string (null when unconfigured). */
+export function resolveDirectChannelUrl(
+  channel: DirectChannel,
+  env: Record<string, string | undefined> = process.env,
+  customText?: string,
+): string | null {
+  return resolveDirectChannelDestination(channel, env, customText)?.url ?? null;
 }
 
 function jsonResponse(
@@ -177,52 +105,23 @@ function jsonResponse(
   return new Response(JSON.stringify(body), { status, headers });
 }
 
-function getAllowedOrigins(request: Request): Set<string> {
-  const origins = new Set<string>([new URL(request.url).origin]);
-  const appUrl = process.env.APP_URL?.trim();
-  if (appUrl && /^https?:\/\//i.test(appUrl)) {
-    try {
-      origins.add(new URL(appUrl).origin);
-    } catch {
-      // Ignore malformed APP_URL
-    }
-  }
-  return origins;
-}
-
-function isSameOriginBrowserRequest(request: Request): boolean {
-  const allowed = getAllowedOrigins(request);
-  const origin = request.headers.get("origin");
-  if (origin) {
-    return allowed.has(origin.replace(/\/$/, ""));
-  }
-  const referer = request.headers.get("referer");
-  if (!referer) return false;
-  try {
-    return allowed.has(new URL(referer).origin);
-  } catch {
-    return false;
-  }
-}
-
 export async function dispatchContactSubmission(
   payload: unknown,
   _originHeader?: string,
   remoteIp?: string,
+  options?: { skipTurnstileVerification?: boolean },
 ): Promise<{ status: number; body: ContactSubmissionResponse }> {
   const rawRecord =
     payload && typeof payload === "object"
       ? (payload as Record<string, unknown>)
       : {};
-  const turnstileToken =
-    (typeof rawRecord.turnstileToken === "string"
-      ? rawRecord.turnstileToken
-      : "") ||
-    (typeof rawRecord["cf-turnstile-response"] === "string"
-      ? rawRecord["cf-turnstile-response"]
-      : "");
+  const turnstileToken = extractTurnstileToken(rawRecord);
 
-  if (process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY && turnstileToken) {
+  if (
+    !options?.skipTurnstileVerification &&
+    process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY &&
+    turnstileToken
+  ) {
     const verification = await verifyCloudflareTurnstile(
       turnstileToken,
       remoteIp,
@@ -248,8 +147,9 @@ export async function dispatchContactSubmission(
     }
   }
 
-  const validation = validateContactPayload(payload);
-  const recipient = process.env.CONTACT_RECIPIENT_EMAIL || DEFAULT_RECIPIENT;
+  const validation = validateEmailInquiry(payload);
+  const recipient =
+    process.env.CONTACT_RECIPIENT_EMAIL || DEFAULT_RECIPIENT_EMAIL;
 
   if (!validation.valid || !validation.sanitized) {
     return {
@@ -271,10 +171,7 @@ export async function dispatchContactSubmission(
 
   const data = validation.sanitized;
   const submissionId = `msg_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-  const mailtoUrl = buildMailtoUrl(recipient, data);
-  const gmailUrl = buildGmailComposeUrl(recipient, data);
-  const outlookUrl = buildOutlookComposeUrl(recipient, data);
-  const yahooUrl = buildYahooComposeUrl(recipient, data);
+  const urls = buildEmailClientUrls(recipient, data);
 
   return {
     status: 200,
@@ -284,10 +181,10 @@ export async function dispatchContactSubmission(
       delivered: false,
       channel: "client-direct",
       message: `Your message has been prepared for ${recipient}. Choose your preferred email client below to send it directly from your address.`,
-      mailtoUrl,
-      gmailUrl,
-      outlookUrl,
-      yahooUrl,
+      mailtoUrl: urls.mailtoUrl,
+      gmailUrl: urls.gmailUrl,
+      outlookUrl: urls.outlookUrl,
+      yahooUrl: urls.yahooUrl,
     },
   };
 }
@@ -330,7 +227,10 @@ export async function handleContactRequest(
   if (payload.action === "resolve-channel") {
     if (!isSameOriginBrowserRequest(request)) {
       return jsonResponse(
-        { ok: false, error: "Direct channel requests must originate from this portfolio." },
+        {
+          ok: false,
+          error: "Direct channel requests must originate from this portfolio.",
+        },
         403,
       );
     }
@@ -341,7 +241,8 @@ export async function handleContactRequest(
       return jsonResponse(
         {
           ok: false,
-          error: "Too many connection attempts. Please wait a moment and try again.",
+          error:
+            "Too many connection attempts. Please wait a moment and try again.",
         },
         429,
         { "Retry-After": String(Math.ceil(rateLimit.resetInMs / 1000)) },
@@ -356,35 +257,30 @@ export async function handleContactRequest(
       );
     }
 
-    const turnstileToken =
-      (typeof payload.turnstileToken === "string"
-        ? payload.turnstileToken.trim()
-        : "") ||
-      (typeof payload["cf-turnstile-response"] === "string"
-        ? payload["cf-turnstile-response"].trim()
-        : "");
-
-    if (process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY) {
-      const verification = await verifyCloudflareTurnstile(
-        turnstileToken,
-        security.clientIp,
+    const turnstileToken = extractTurnstileToken(payload);
+    const humanCheck = await verifyHumanRequest(request, turnstileToken);
+    if (!humanCheck.ok) {
+      return jsonResponse(
+        {
+          ok: false,
+          verificationRequired: true,
+          error: humanCheck.error,
+        },
+        403,
       );
-      if (!verification.success) {
-        return jsonResponse(
-          {
-            ok: false,
-            verificationRequired: true,
-            error:
-              verification.error ||
-              "Human verification is required before opening direct contact.",
-          },
-          403,
-        );
-      }
     }
 
-    const url = resolveDirectChannelUrl(channel);
-    if (!url) {
+    const customText =
+      channel === "whatsapp" && typeof payload.text === "string"
+        ? payload.text.trim().slice(0, 1800)
+        : undefined;
+
+    const destination = resolveDirectChannelDestination(
+      channel,
+      process.env,
+      customText,
+    );
+    if (!destination) {
       return jsonResponse(
         {
           ok: false,
@@ -393,10 +289,40 @@ export async function handleContactRequest(
             "This direct channel is not currently configured. Please use the email form instead.",
         },
         503,
+        humanCheck.setCookieHeader
+          ? { "Set-Cookie": humanCheck.setCookieHeader }
+          : undefined,
       );
     }
 
-    return jsonResponse({ ok: true, channel, url }, 200);
+    return jsonResponse(
+      {
+        ok: true,
+        channel,
+        url: destination.url,
+        prefillSupported: destination.prefillSupported,
+      },
+      200,
+      humanCheck.setCookieHeader
+        ? { "Set-Cookie": humanCheck.setCookieHeader }
+        : undefined,
+    );
+  }
+
+  const emailTurnstileToken = extractTurnstileToken(payload);
+  const emailHumanCheck = await verifyHumanRequest(
+    request,
+    emailTurnstileToken,
+  );
+  if (!emailHumanCheck.ok) {
+    return jsonResponse(
+      {
+        ok: false,
+        verificationRequired: true,
+        error: emailHumanCheck.error,
+      },
+      403,
+    );
   }
 
   const origin = request.headers.get("origin") || undefined;
@@ -404,6 +330,13 @@ export async function handleContactRequest(
     payload,
     origin,
     security.clientIp,
+    { skipTurnstileVerification: true },
   );
-  return jsonResponse(result.body, result.status);
+  return jsonResponse(
+    result.body,
+    result.status,
+    emailHumanCheck.setCookieHeader
+      ? { "Set-Cookie": emailHumanCheck.setCookieHeader }
+      : undefined,
+  );
 }

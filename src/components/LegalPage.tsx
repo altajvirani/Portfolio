@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect } from "react";
 import { ArrowLeft, ShieldCheck, FileText, AlertTriangle } from "lucide-react";
 
 export type RouteViewMode = "privacy" | "terms" | "not-found";
@@ -72,6 +72,20 @@ interface LegalPageProps {
 }
 
 export const LegalPage: React.FC<LegalPageProps> = ({ mode }) => {
+  useEffect(() => {
+    const prevTitle = document.title;
+    if (mode === "privacy") {
+      document.title = "Privacy Policy | Altaj Virani";
+    } else if (mode === "terms") {
+      document.title = "Terms of Service | Altaj Virani";
+    } else {
+      document.title = "404 — Page Not Found | Altaj Virani";
+    }
+    return () => {
+      document.title = prevTitle;
+    };
+  }, [mode]);
+
   if (mode === "not-found") {
     return (
       <main className="min-h-screen bg-[#F7F4EE] text-[#18181B] paper-grain flex items-center justify-center px-4 py-12 sm:px-6 sm:py-16">

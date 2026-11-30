@@ -14,9 +14,25 @@ import {
 } from "./portfolioHelpers";
 import { WORK_EXPERIENCE, ORGANIZATION_PROFILES } from "../data/portfolioData";
 import {
+  resolveDirectChannelDestination,
   resolveDirectChannelUrl,
   handleContactRequest,
 } from "../../api/_lib/contactHandler";
+import { handleChatRequest } from "../../api/_lib/chatApi";
+import {
+  HUMAN_SESSION_COOKIE_NAME,
+  hasValidHumanSessionCookie,
+  issueHumanSessionCookie,
+} from "../../api/_lib/botProtection";
+import {
+  DEFAULT_RECIPIENT_EMAIL,
+  appendWhatsAppMessageParam,
+  buildEmailClientUrls,
+  executeContactToolCall,
+  formatWhatsAppMessage,
+  validateEmailInquiry,
+  validateWhatsAppInquiry,
+} from "../shared/contactChannels";
 
 test("computeActiveSections highlights section containing focal line", () => {
   const active = computeActiveSections(
@@ -309,6 +325,283 @@ test("handleContactRequest blocks cross-origin and unverified channel resolution
       delete process.env.CONTACT_PHONE;
     } else {
       process.env.CONTACT_PHONE = prevPhone;
+    }
+  }
+});
+
+test("centralized email and WhatsApp validation, formatting, and URL builders work consistently", () => {
+  const invalidEmail = validateEmailInquiry({
+    name: "Alex",
+    email: "not-an-email",
+    message: "Hello Altaj!",
+  });
+  assert.equal(invalidEmail.valid, false);
+  assert.ok(invalidEmail.error);
+
+  const validEmail = validateEmailInquiry({
+    name: "Alex Rivera",
+    email: "alex@example.com",
+    subject: "AI Systems Architecture",
+    message: "Would love to discuss MCP orchestration.",
+    client: "gmail",
+  });
+  assert.equal(validEmail.valid, true);
+  assert.equal(validEmail.sanitized?.client, "gmail");
+
+  const urls = buildEmailClientUrls(
+    DEFAULT_RECIPIENT_EMAIL,
+    validEmail.sanitized!,
+  );
+  assert.ok(urls.mailtoUrl.startsWith(`mailto:${DEFAULT_RECIPIENT_EMAIL}?`));
+  assert.ok(urls.gmailUrl.startsWith("https://mail.google.com/mail/"));
+  assert.ok(urls.outlookUrl.startsWith("https://outlook.live.com/mail/"));
+  assert.ok(urls.yahooUrl.startsWith("https://compose.mail.yahoo.com/"));
+  assert.ok(urls.formattedText.includes("AI Systems Architecture"));
+
+  const invalidWa = validateWhatsAppInquiry({ name: "Alex", message: "" });
+  assert.equal(invalidWa.valid, false);
+
+  const formattedAnon = formatWhatsAppMessage({
+    message: "Are you available for a quick role discussion?",
+  });
+  assert.ok(formattedAnon.startsWith("Hi Altaj,"));
+  assert.ok(formattedAnon.includes("quick role discussion"));
+
+  const formattedNamed = formatWhatsAppMessage({
+    name: "Priya",
+    topic: "Principal AI Role",
+    message: "Would love to connect this week.",
+  });
+  assert.ok(formattedNamed.includes("Hi Altaj (Principal AI Role),"));
+  assert.ok(formattedNamed.includes("Priya"));
+});
+
+test("appendWhatsAppMessageParam and resolveDirectChannelDestination preserve ?text= for numeric links and skip short links", () => {
+  const numericResult = appendWhatsAppMessageParam(
+    "https://wa.me/15550102030",
+    "Hi Altaj, quick intro!",
+  );
+  assert.equal(numericResult.prefillSupported, true);
+  const parsedNumeric = new URL(numericResult.url);
+  assert.equal(parsedNumeric.pathname, "/15550102030");
+  assert.equal(parsedNumeric.searchParams.get("text"), "Hi Altaj, quick intro!");
+
+  const shortLinkResult = appendWhatsAppMessageParam(
+    "https://wa.me/message/TESTSHORTCODE",
+    "Hi Altaj, quick intro!",
+  );
+  assert.equal(shortLinkResult.prefillSupported, false);
+  assert.equal(shortLinkResult.url, "https://wa.me/message/TESTSHORTCODE");
+
+  const destWithText = resolveDirectChannelDestination(
+    "whatsapp",
+    { CONTACT_PHONE: "+1 (555) 010-2030" },
+    "Let's discuss SnapWright.",
+  );
+  assert.equal(destWithText?.prefillSupported, true);
+  assert.equal(
+    new URL(destWithText!.url).searchParams.get("text"),
+    "Let's discuss SnapWright.",
+  );
+
+  const destShortLink = resolveDirectChannelDestination(
+    "whatsapp",
+    {
+      CONTACT_PHONE: "+1 (555) 010-2030",
+      CONTACT_WHATSAPP_URL: "https://wa.me/message/TESTSHORTCODE",
+    },
+    "Let's discuss SnapWright.",
+  );
+  assert.equal(destShortLink?.prefillSupported, false);
+  assert.equal(destShortLink?.url, "https://wa.me/message/TESTSHORTCODE");
+});
+
+test("executeContactToolCall enforces validation and never leaks phone numbers", () => {
+  const missingEmail = executeContactToolCall("prepare_email_inquiry", {
+    name: "Sam",
+    message: "Interested in hiring",
+  });
+  assert.equal(missingEmail.ok, false);
+  assert.equal(missingEmail.action, undefined);
+  assert.ok(missingEmail.summaryForModel.length > 0);
+
+  const preparedEmail = executeContactToolCall("prepare_email_inquiry", {
+    name: "Sam",
+    email: "sam@acme.dev",
+    subject: "Staff AI Engineer",
+    message: "Let's connect next week.",
+    client: "outlook",
+  });
+  assert.equal(preparedEmail.ok, true);
+  assert.equal(preparedEmail.action?.type, "email-inquiry");
+  if (preparedEmail.action?.type === "email-inquiry") {
+    assert.equal(preparedEmail.action.client, "outlook");
+    assert.ok(
+      preparedEmail.action.urls.outlookUrl.includes("Staff%20AI%20Engineer"),
+    );
+  }
+
+  const prevPhone = process.env.CONTACT_PHONE;
+  process.env.CONTACT_PHONE = "+1 (555) 987-6543";
+  try {
+    const preparedWa = executeContactToolCall("prepare_whatsapp_message", {
+      name: "Sam",
+      topic: "Consulting",
+      message: "Can we speak tomorrow?",
+    });
+    assert.equal(preparedWa.ok, true);
+    assert.equal(preparedWa.action?.type, "whatsapp-message");
+    assert.equal(preparedWa.summaryForModel.includes("987"), false);
+    if (preparedWa.action?.type === "whatsapp-message") {
+      assert.equal(preparedWa.action.formattedText.includes("987"), false);
+      assert.equal(preparedWa.action.formattedText.includes("Consulting"), true);
+    }
+
+    const preparedCall = executeContactToolCall("initiate_phone_call", {
+      context: "Urgent role discussion",
+    });
+    assert.equal(preparedCall.ok, true);
+    assert.equal(preparedCall.action?.type, "phone-call");
+    assert.equal(preparedCall.summaryForModel.includes("987"), false);
+    assert.equal(JSON.stringify(preparedCall.action).includes("987"), false);
+  } finally {
+    if (prevPhone === undefined) {
+      delete process.env.CONTACT_PHONE;
+    } else {
+      process.env.CONTACT_PHONE = prevPhone;
+    }
+  }
+});
+
+test("signed human verification cookie unifies Turnstile across chat and direct contact channels", async () => {
+  const prevSecret = process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY;
+  const prevPhone = process.env.CONTACT_PHONE;
+  const prevWaUrl = process.env.CONTACT_WHATSAPP_URL;
+  const prevAppUrl = process.env.APP_URL;
+  try {
+    process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY = "test-secret-key";
+    process.env.CONTACT_PHONE = "+15550102030";
+    delete process.env.CONTACT_WHATSAPP_URL;
+    delete process.env.APP_URL;
+
+    const browserUa = "Mozilla/5.0 PortfolioTestBrowser/1.0";
+    const baseReq = new Request("https://portfolio.example/api/contact", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "https://portfolio.example",
+        "User-Agent": browserUa,
+      },
+    });
+
+    const cookieHeader = issueHumanSessionCookie(baseReq, 600);
+    assert.ok(cookieHeader);
+    assert.ok(cookieHeader.includes(`${HUMAN_SESSION_COOKIE_NAME}=`));
+    assert.ok(cookieHeader.includes("HttpOnly"));
+    assert.ok(cookieHeader.includes("Secure"));
+
+    const cookiePair = cookieHeader.split(";")[0];
+
+    assert.equal(
+      hasValidHumanSessionCookie(
+        new Request("https://portfolio.example/api/chat", {
+          headers: { "User-Agent": browserUa, Cookie: cookiePair },
+        }),
+      ),
+      true,
+    );
+    assert.equal(
+      hasValidHumanSessionCookie(
+        new Request("https://portfolio.example/api/chat", {
+          headers: { "User-Agent": "OtherAgent/2.0", Cookie: cookiePair },
+        }),
+      ),
+      false,
+    );
+    assert.equal(
+      hasValidHumanSessionCookie(
+        new Request("https://portfolio.example/api/chat", {
+          headers: { "User-Agent": browserUa, Cookie: `${cookiePair}tampered` },
+        }),
+      ),
+      false,
+    );
+
+    const unverifiedChat = await handleChatRequest(
+      new Request("https://portfolio.example/api/chat", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Origin: "https://portfolio.example",
+          "User-Agent": browserUa,
+        },
+        body: JSON.stringify({ message: "Who is Altaj Virani?" }),
+      }),
+    );
+    assert.equal(unverifiedChat.status, 403);
+    const unverifiedChatBody = (await unverifiedChat.json()) as {
+      verificationRequired?: boolean;
+    };
+    assert.equal(unverifiedChatBody.verificationRequired, true);
+
+    const verifiedContact = await handleContactRequest(
+      new Request("https://portfolio.example/api/contact", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Origin: "https://portfolio.example",
+          "User-Agent": browserUa,
+          Cookie: cookiePair,
+        },
+        body: JSON.stringify({
+          action: "resolve-channel",
+          channel: "whatsapp",
+          text: "Hi Altaj!",
+          turnstileToken: "",
+        }),
+      }),
+    );
+    assert.equal(verifiedContact.status, 200);
+    const verifiedContactBody = (await verifiedContact.json()) as {
+      ok?: boolean;
+      url?: string;
+    };
+    assert.equal(verifiedContactBody.ok, true);
+    assert.ok(verifiedContactBody.url?.startsWith("https://wa.me/15550102030"));
+
+    const verifiedChat = await handleChatRequest(
+      new Request("https://portfolio.example/api/chat", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Origin: "https://portfolio.example",
+          "User-Agent": browserUa,
+          Cookie: cookiePair,
+        },
+        body: JSON.stringify({ message: "Who is Altaj Virani?" }),
+      }),
+    );
+    assert.equal(verifiedChat.status, 200);
+  } finally {
+    if (prevSecret === undefined) {
+      delete process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY;
+    } else {
+      process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY = prevSecret;
+    }
+    if (prevPhone === undefined) {
+      delete process.env.CONTACT_PHONE;
+    } else {
+      process.env.CONTACT_PHONE = prevPhone;
+    }
+    if (prevWaUrl === undefined) {
+      delete process.env.CONTACT_WHATSAPP_URL;
+    } else {
+      process.env.CONTACT_WHATSAPP_URL = prevWaUrl;
+    }
+    if (prevAppUrl === undefined) {
+      delete process.env.APP_URL;
+    } else {
+      process.env.APP_URL = prevAppUrl;
     }
   }
 });

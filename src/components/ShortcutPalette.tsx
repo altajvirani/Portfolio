@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { SOCIAL_LINKS } from "../data/portfolioData.ts";
+import { copyTextToClipboard } from "../shared/contactChannels.ts";
 
 export interface DirectChannelLaunchResult {
   ok: boolean;
@@ -86,22 +87,7 @@ export const ShortcutPalette: React.FC<ShortcutPaletteProps> = ({
   };
 
   const handleCopyEmail = async () => {
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(SOCIAL_LINKS.email);
-      } else {
-        throw new Error("fallback");
-      }
-    } catch {
-      const ta = document.createElement("textarea");
-      ta.value = SOCIAL_LINKS.email;
-      ta.style.position = "fixed";
-      ta.style.opacity = "0";
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand("copy");
-      document.body.removeChild(ta);
-    }
+    await copyTextToClipboard(SOCIAL_LINKS.email);
     setCopiedEmail(true);
     setTimeout(() => {
       setCopiedEmail(false);

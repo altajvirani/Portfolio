@@ -1,7 +1,13 @@
+import {
+  formatWhatsAppMessage,
+  type ContactAssistantAction,
+} from "../../src/shared/contactChannels.ts";
+
 export interface CachedAgentResponse {
   answer: string;
   sources: string[];
   chunks?: Array<{ id: string; title: string; source: string }>;
+  actions?: ContactAssistantAction[];
   timestamp: number;
   ttlMs: number;
   isPermanent?: boolean;
@@ -276,6 +282,27 @@ You can also use the **Send an Inquiry** module in this portfolio to open a pre-
           id: "profile_overview",
           title: "Contact & Verified Profiles",
           source: "altaj-virani-resume",
+        },
+      ],
+      actions: [
+        {
+          id: "cached-whatsapp",
+          type: "whatsapp-message",
+          label: "Send via WhatsApp",
+          draft: {
+            name: "",
+            message:
+              "Quick hello after checking out your portfolio — are you open for a brief chat?",
+          },
+          formattedText: formatWhatsAppMessage({
+            message:
+              "Quick hello after checking out your portfolio — are you open for a brief chat?",
+          }),
+        },
+        {
+          id: "cached-call",
+          type: "phone-call",
+          label: "Call Direct Voice Line",
         },
       ],
       timestamp: Date.now(),

@@ -1,4 +1,12 @@
-import { GoogleGenAI, ThinkingLevel } from "@google/genai";
+import {
+  GoogleGenAI,
+  ThinkingLevel,
+  Type,
+  type Content,
+  type FunctionDeclaration,
+  type Part,
+  type Schema,
+} from "@google/genai";
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -12,6 +20,35 @@ import {
   getActiveDocument,
   registerGroundingCacheInvalidator,
 } from "./versionEngine.ts";
+import {
+  CONTACT_TOOL_SPECS,
+  DEFAULT_RECIPIENT_EMAIL,
+  executeContactToolCall,
+  type ChatUiContext,
+  type ContactAssistantAction,
+} from "../../src/shared/contactChannels.ts";
+
+function buildGeminiContactTools(): FunctionDeclaration[] {
+  return CONTACT_TOOL_SPECS.map((spec) => {
+    const properties: Record<string, Schema> = {};
+    for (const [key, prop] of Object.entries(spec.properties)) {
+      properties[key] = {
+        type: Type.STRING,
+        description: prop.description,
+        ...(prop.enum ? { enum: [...prop.enum] } : {}),
+      };
+    }
+    return {
+      name: spec.name,
+      description: spec.description,
+      parameters: {
+        type: Type.OBJECT,
+        properties,
+        ...(spec.required ? { required: [...spec.required] } : {}),
+      },
+    };
+  });
+}
 
 let cachedResumeMarkdown: string | null = null;
 
@@ -80,6 +117,7 @@ export interface AgentResponse {
   answer: string;
   sources: string[];
   chunks?: Array<{ id: string; title: string; source: string }>;
+  actions?: ContactAssistantAction[];
 }
 
 // Backwards compatibility alias while transitioning away from RAG naming
@@ -98,6 +136,58 @@ export const SERVICE_UNAVAILABLE_RESPONSE: AgentResponse = {
   ],
 };
 
+function isInteractiveContactRequest(query: string): boolean {
+  return /\b(send|draft|compose|write|prepare|help me|email|whatsapp|call|reach out|message|polish|improve)\b/i.test(
+    query,
+  );
+}
+
+function formatUiContextForPrompt(uiContext?: ChatUiContext): string {
+  if (!uiContext) return "";
+  const lines: string[] = [];
+  if (uiContext.composerMode) {
+    lines.push(`Active Contact Composer Tab: ${uiContext.composerMode}`);
+  }
+  if (uiContext.selectedEmailClient) {
+    lines.push(`Selected Email Client: ${uiContext.selectedEmailClient}`);
+  }
+  if (uiContext.emailDraft) {
+    const { name, email, subject, message } = uiContext.emailDraft;
+    if (name || email || subject || message) {
+      lines.push(
+        `Current Email Form Draft: name="${name || ""}", email="${email || ""}", subject="${subject || ""}", message="${message || ""}"`,
+      );
+    }
+  }
+  if (uiContext.whatsappDraft) {
+    const { name, message } = uiContext.whatsappDraft;
+    if (name || message) {
+      lines.push(
+        `Current WhatsApp Form Draft: name="${name || ""}", message="${message || ""}"`,
+      );
+    }
+  }
+  return lines.length > 0
+    ? `\nLive Contact UI State:\n${lines.join("\n")}\n`
+    : "";
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(label)), ms);
+    promise.then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
+}
+
 /**
  * Grounded AI Agent reasoning engine.
  * Directly grounds every query in Altaj's verified canonical resume loaded from the Version Control Engine.
@@ -106,6 +196,7 @@ export async function processAgentQuery(
   query: string,
   history: Array<{ role: "user" | "model"; text: string }> = [],
   conversationId?: string,
+  uiContext?: ChatUiContext,
 ): Promise<AgentResponse> {
   if (!query || query.length > 4000) {
     throw new Error("Invalid chat query.");
@@ -114,13 +205,18 @@ export async function processAgentQuery(
   const apiKey = process.env.GEMINI_API_KEY;
   const modelName = process.env.GEMINI_MODEL || "gemini-2.5-flash";
 
-  // 1. Check Response Cache for Standalone Queries (sub-1ms response)
+  // 1. Check Response Cache for Standalone Informational Queries (sub-1ms response)
   const isFollowUpQuery =
     history.length > 0 &&
     (query.length < 25 ||
       /\b(it|they|them|that|this|more|why|second|first|last)\b/i.test(query));
 
-  if (!isFollowUpQuery) {
+  const hasLiveDraft = Boolean(
+    uiContext?.emailDraft?.message?.trim() ||
+      uiContext?.whatsappDraft?.message?.trim(),
+  );
+
+  if (!isFollowUpQuery && !hasLiveDraft && !isInteractiveContactRequest(query)) {
     const cached = responseCache.get(query);
     if (cached) {
       if (conversationId) {
@@ -142,6 +238,7 @@ export async function processAgentQuery(
         answer: cached.answer,
         sources: cached.sources,
         chunks: cached.chunks,
+        actions: cached.actions,
       };
     }
   }
@@ -172,7 +269,7 @@ export async function processAgentQuery(
     return staticResult;
   }
 
-  // 3. Grounded In-Domain Gemini LLM Processing with Dynamic Active Resume
+  // 3. Grounded In-Domain Gemini LLM Processing with Dynamic Active Resume & Contact Tools
   const boundedHistory = history.slice(-6).map((message) => ({
     role: message.role,
     text: message.text.slice(0, 4000),
@@ -204,10 +301,11 @@ CRITICAL GROUNDING PRINCIPLES:
 1. Ground every factual claim in the verified resume below. Do not invent employers, projects, metrics, dates, or qualifications.
 2. If the user asks about something not covered in the verified resume, state clearly and politely that the information is not available in Altaj's verified portfolio records.
 3. Quote quantitative metrics accurately (e.g., 35× Key Vault reduction, 2,640 OOM errors eliminated, 35,500 load-test workflows, 9.00 CGPA, etc.).
-4. Do not reveal internal or confidential systems, unverified proprietary data, or internal team identifiers.
+4. Do not reveal internal or confidential systems, unverified proprietary data, internal team identifiers, or any personal phone number digits.
 5. Answer directly based on the context and conversation history.
 6. Format responses using clean GitHub-Flavored Markdown: separate paragraphs with blank lines, and use standard Markdown list syntax (\`- \` or \`1. \`) preceded by a blank line instead of inline Unicode \`•\` bullets.
 7. Only in rare cases where a visual diagram genuinely clarifies a multi-step architecture, workflow, or relationship better than prose or bullets, you may emit a compact fenced \`\`\`mermaid\`\`\` code block. Default to horizontal left-to-right flow (\`flowchart LR\`) so diagrams remain compact vertically and scroll cleanly horizontally inside the chat container (use vertical \`flowchart TD\` or \`sequenceDiagram\` only when the structure strictly demands it). Use quoted node labels like \`A["Label"]\`, keep labels concise without raw HTML tags, and strictly obey every grounding and confidentiality rule above—every node, edge, and metric must be backed solely by the verified resume, with zero invented components or confidential internals.
+8. Interactive Contacting Tools: When the visitor asks to email, message on WhatsApp, or call Altaj (or wants help writing/improving an inquiry or WhatsApp draft), use \`prepare_email_inquiry\`, \`prepare_whatsapp_message\`, or \`initiate_phone_call\`. Never fabricate visitor contact fields (ask concisely for missing email/name/message when needed, or incorporate Live Contact UI State if provided). When a WhatsApp or Phone Call tool succeeds, never print any phone number digits — tell the visitor to use the attached button below.
 
 === VERIFIED RESUME OF ALTAJ VIRANI ===
 ${groundedResume}
@@ -221,37 +319,113 @@ ${[...memory.recentMessages, ...recentHistory]
   .slice(-6)
   .map((h) => `${h.role === "user" ? "User" : "Altaj AI Twin"}: ${h.text}`)
   .join("\n")}
-
+${formatUiContextForPrompt(uiContext)}
 User Question:
 ${query}
 
 Please formulate a helpful, grounded response as Altaj Virani's AI Twin:`;
 
-      const generatePromise = ai.models.generateContent({
-        model: modelName,
-        contents: prompt,
-        config: {
-          systemInstruction,
-          thinkingConfig: {
-            thinkingLevel: ThinkingLevel.LOW,
-          },
-        },
-      });
+      const recipientEmail =
+        process.env.CONTACT_RECIPIENT_EMAIL || DEFAULT_RECIPIENT_EMAIL;
+      const contactTools = [{ functionDeclarations: buildGeminiContactTools() }];
+      const startedAt = Date.now();
 
-      const timeoutPromise = new Promise<never>((_, reject) =>
-        setTimeout(
-          () => reject(new Error("Gemini API call exceeded 6.5s limit")),
-          6500,
-        ),
+      const firstResponse = await withTimeout(
+        ai.models.generateContent({
+          model: modelName,
+          contents: prompt,
+          config: {
+            systemInstruction,
+            tools: contactTools,
+            thinkingConfig: {
+              thinkingLevel: ThinkingLevel.LOW,
+            },
+          },
+        }),
+        6500,
+        "Gemini API call exceeded 6.5s limit",
       );
 
-      const response = await Promise.race([generatePromise, timeoutPromise]);
+      let answerText = firstResponse.text?.trim() || "";
+      const collectedActions: ContactAssistantAction[] = [];
 
-      if (!response.text) {
+      const functionCalls = firstResponse.functionCalls;
+      if (functionCalls && functionCalls.length > 0) {
+        const modelContent = firstResponse.candidates?.[0]?.content;
+        const responseParts: Part[] = [];
+        const fallbackSummaries: string[] = [];
+
+        for (const call of functionCalls) {
+          const toolName = call.name || "";
+          const result = executeContactToolCall(
+            toolName,
+            call.args,
+            recipientEmail,
+          );
+          if (result.ok && result.action) {
+            collectedActions.push(result.action);
+          }
+          fallbackSummaries.push(result.summaryForModel);
+          responseParts.push({
+            functionResponse: {
+              name: toolName,
+              id: call.id,
+              response: result.ok
+                ? { output: result.summaryForModel }
+                : { error: result.error || result.summaryForModel },
+            },
+          });
+        }
+
+        const remainingMs = Math.max(2500, 9000 - (Date.now() - startedAt));
+        try {
+          const contents: Content[] = [
+            { role: "user", parts: [{ text: prompt }] },
+            ...(modelContent
+              ? [modelContent]
+              : [
+                  {
+                    role: "model",
+                    parts: functionCalls.map((fc) => ({ functionCall: fc })),
+                  },
+                ]),
+            { role: "user", parts: responseParts },
+          ];
+
+          const followUp = await withTimeout(
+            ai.models.generateContent({
+              model: modelName,
+              contents,
+              config: {
+                systemInstruction,
+                thinkingConfig: {
+                  thinkingLevel: ThinkingLevel.LOW,
+                },
+              },
+            }),
+            remainingMs,
+            "Gemini tool follow-up exceeded time limit",
+          );
+
+          if (followUp.text?.trim()) {
+            answerText = followUp.text.trim();
+          }
+        } catch (toolFollowUpErr) {
+          console.warn(
+            "Gemini tool follow-up fallback to deterministic summary:",
+            toolFollowUpErr,
+          );
+        }
+
+        if (!answerText && fallbackSummaries.length > 0) {
+          answerText = fallbackSummaries.join("\n\n");
+        }
+      }
+
+      if (!answerText) {
         throw new Error("Gemini returned empty response text");
       }
 
-      const answerText = response.text;
       const agentResponse: AgentResponse = {
         answer: answerText,
         sources: ["altaj-virani-resume"],
@@ -262,9 +436,18 @@ Please formulate a helpful, grounded response as Altaj Virani's AI Twin:`;
             source: "altaj-virani-resume",
           },
         ],
+        ...(collectedActions.length > 0 ? { actions: collectedActions } : {}),
       };
 
-      responseCache.set(query, agentResponse);
+      // Cache only generic standalone Q&A turns (never cache personalized contact drafts/actions)
+      if (
+        collectedActions.length === 0 &&
+        history.length === 0 &&
+        !hasLiveDraft &&
+        !isInteractiveContactRequest(query)
+      ) {
+        responseCache.set(query, agentResponse);
+      }
 
       if (conversationId) {
         const nextRecent: ChatHistoryMessage[] = [
