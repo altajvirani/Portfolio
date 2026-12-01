@@ -1,4 +1,4 @@
-# Altaj Virani — AI Systems Engineering Portfolio & Unified Intelligence Platform
+# Portfolio & Unified Intelligence Platform
 
 [![Vercel Deployment](https://img.shields.io/badge/Vercel-Production%20Live-black?style=flat&logo=vercel)](https://altajvirani.vercel.app)
 [![React 19](https://img.shields.io/badge/React-19-61DAFB?style=flat&logo=react)](https://react.dev)
@@ -8,7 +8,7 @@
 [![Model Context Protocol](https://img.shields.io/badge/MCP-Stdio%20%26%20HTTP-7C3AED?style=flat)](https://modelcontextprotocol.io)
 [![Cloudflare Turnstile](https://img.shields.io/badge/Cloudflare-Turnstile%20Defense-F38020?style=flat&logo=cloudflare)](https://www.cloudflare.com)
 
-A personal portfolio, interactive systems engineering showcase, and grounded intelligence platform for **Altaj Virani** (Azure AI & Agentic Systems Engineer). Built with a tactile, skeuomorphic papercraft aesthetic, the platform features a Profile-Grounded AI Twin, a Git/PR-style version control engine with persistent working drafts in Neon PostgreSQL, a Myers LCS diff analyzer with 1-line AI executive summaries, and dual-transport Model Context Protocol (MCP) servers.
+A personal portfolio, interactive systems engineering showcase, and grounded intelligence platform. Built with a tactile, skeuomorphic papercraft aesthetic, the platform features a Profile-Grounded AI Twin, a Git/PR-style version control engine with persistent working drafts in Neon PostgreSQL, a Myers LCS diff analyzer with 1-line AI executive summaries, and dual-transport Model Context Protocol (MCP) servers.
 
 ---
 
