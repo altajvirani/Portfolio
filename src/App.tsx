@@ -18,15 +18,28 @@ import { CloudflareTurnstile } from "./components/CloudflareTurnstile.tsx";
 import { Bot, Command, ShieldCheck, X } from "lucide-react";
 import { AdminPage } from "./components/AdminPage.tsx";
 import { LegalPage } from "./components/LegalPage.tsx";
+import { type DirectChannel } from "./shared/contactChannels.ts";
 import {
-  type ChatUiContext,
-  type ComposerMode,
-  type ContactAssistantAction,
-  type DirectChannel,
-  type EmailClient,
-  type EmailDraft,
-  type WhatsAppDraft,
-} from "./shared/contactChannels.ts";
+  createWindowSmoothScroller,
+  type SmoothScrollController,
+} from "./utils/portfolioHelpers.ts";
+
+function shouldRouteScrollToChat(target: HTMLElement | null): boolean {
+  if (typeof document === "undefined") return false;
+  const chatPanel = document.querySelector<HTMLElement>('[data-chat-panel="true"]');
+  if (!chatPanel) return false;
+  if (chatPanel.dataset.chatOverlay === "true") return true;
+  if (typeof window !== "undefined" && window.innerWidth < 1024) return true;
+  if (target && chatPanel.contains(target)) return true;
+  return (
+    chatPanel.dataset.chatHovered === "true" ||
+    chatPanel.matches(":hover")
+  );
+}
+
+function dispatchChatSmoothScroll(detail: { deltaY?: number; top?: number }): void {
+  window.dispatchEvent(new CustomEvent("ai-chat-smooth-scroll", { detail }));
+}
 
 function openResolvedChannelUrl(channel: DirectChannel, url: string) {
   if (channel === "call") {
@@ -62,6 +75,7 @@ export default function App() {
   const [turnstileToken, setTurnstileToken] = useState("");
   const latestTokenRef = useRef("");
   const interactiveRequiredRef = useRef(false);
+  const turnstileStatusRef = useRef<"loading" | "verified" | "error">("loading");
   const humanVerifiedRef = useRef(false);
   const [turnstileResetTrigger, setTurnstileResetTrigger] = useState(0);
   const [resolvingChannel, setResolvingChannel] =
@@ -81,21 +95,6 @@ export default function App() {
     useState<PendingChallenge | null>(null);
   const pendingChannelTextRef = useRef<string | undefined>(undefined);
 
-  // Shared bidirectional contact composer state (synced between UI form & AI Twin tools)
-  const [composerMode, setComposerMode] = useState<ComposerMode>("email");
-  const [emailDraft, setEmailDraft] = useState<EmailDraft>({
-    name: "",
-    email: "",
-    subject: "",
-    message: "",
-  });
-  const [selectedEmailClient, setSelectedEmailClient] =
-    useState<EmailClient>("gmail");
-  const [whatsappDraft, setWhatsappDraft] = useState<WhatsAppDraft>({
-    name: "",
-    message: "",
-  });
-
   const handleTurnstileTokenChange = useCallback((token: string) => {
     latestTokenRef.current = token;
     setTurnstileToken(token);
@@ -104,22 +103,26 @@ export default function App() {
   const refreshTurnstile = useCallback(() => {
     latestTokenRef.current = "";
     interactiveRequiredRef.current = false;
+    turnstileStatusRef.current = "loading";
     setTurnstileToken("");
     setTurnstileResetTrigger((n) => n + 1);
   }, []);
 
   const ensureBackgroundToken = useCallback(async (): Promise<string> => {
+    const isFailedOrBlocked = () =>
+      interactiveRequiredRef.current || turnstileStatusRef.current === "error";
+
     if (humanVerifiedRef.current) return "";
     if (latestTokenRef.current) return latestTokenRef.current;
-    if (interactiveRequiredRef.current) return "";
-    if (typeof window !== "undefined" && window.turnstile) {
-      const deadline = Date.now() + 900;
+    if (isFailedOrBlocked()) return "";
+    if (typeof window !== "undefined") {
+      const deadline = Date.now() + 2600;
       while (
         !latestTokenRef.current &&
-        !interactiveRequiredRef.current &&
+        !isFailedOrBlocked() &&
         Date.now() < deadline
       ) {
-        await new Promise((r) => setTimeout(r, 80));
+        await new Promise((r) => setTimeout(r, 60));
       }
       return latestTokenRef.current;
     }
@@ -220,59 +223,6 @@ export default function App() {
     [ensureBackgroundToken, refreshTurnstile],
   );
 
-  const handleSyncContactAction = useCallback(
-    (
-      action: ContactAssistantAction,
-      opts: { focusSection?: boolean } = {},
-    ) => {
-      const focusSection = Boolean(opts.focusSection);
-      const isCacheSuggestion = action.id.startsWith("cached-");
-
-      if (action.type === "email-inquiry") {
-        if (!isCacheSuggestion || focusSection || !emailDraft.message.trim()) {
-          setEmailDraft(action.draft);
-          setSelectedEmailClient(action.client);
-          if (!isCacheSuggestion || focusSection) {
-            setComposerMode("email");
-          }
-        }
-      } else if (action.type === "whatsapp-message") {
-        if (
-          !isCacheSuggestion ||
-          focusSection ||
-          !whatsappDraft.message.trim()
-        ) {
-          setWhatsappDraft(action.draft);
-          setComposerMode("whatsapp");
-        }
-      }
-
-      if (focusSection) {
-        setIsChatModalOpen(false);
-        setTimeout(() => {
-          document
-            .getElementById("contact")
-            ?.scrollIntoView({ behavior: "smooth", block: "start" });
-        }, 80);
-      }
-    },
-    [emailDraft.message, whatsappDraft.message],
-  );
-
-  const chatUiContext: ChatUiContext = {
-    composerMode,
-    selectedEmailClient,
-    ...(emailDraft.name ||
-    emailDraft.email ||
-    emailDraft.subject ||
-    emailDraft.message
-      ? { emailDraft }
-      : {}),
-    ...(whatsappDraft.name || whatsappDraft.message
-      ? { whatsappDraft }
-      : {}),
-  };
-
   const handleSelectSkillFromSection = useCallback((skillId: string) => {
     setSkillFilter("all");
     setSelectedSkillId(skillId);
@@ -282,14 +232,22 @@ export default function App() {
     }
   }, []);
 
-  // Global Keyboard Shortcuts (⌘K / Ctrl+K for Command Palette, 1-6 for sections, A for AI Twin)
+  // Global Keyboard Navigation & Shortcuts (⌘K / Ctrl+K, 1-6 sections, T top, A for AI Twin, smooth rAF scrolling)
   useEffect(() => {
+    const pageScroller: SmoothScrollController = createWindowSmoothScroller(14);
+    const cancelPageScroll = () => pageScroller.cancel();
+
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) {
+        return;
+      }
+
       const target = e.target as HTMLElement | null;
       const isTyping =
         target &&
         (target.tagName === "INPUT" ||
           target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
           target.isContentEditable);
 
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
@@ -298,12 +256,115 @@ export default function App() {
         return;
       }
 
-      if (
-        isTyping ||
-        isChatModalOpen ||
-        isShortcutOpen ||
-        pendingChallenge !== null
-      ) {
+      if (isTyping || isShortcutOpen || pendingChallenge !== null) {
+        return;
+      }
+
+      const inDialog = Boolean(target?.closest?.('[role="dialog"]'));
+      const inInnerScroller = Boolean(
+        target?.closest?.('[data-exp-directory-scroll], [data-chat-scroll]'),
+      );
+      const role = target?.getAttribute?.("role");
+      const isInteractiveControl = Boolean(
+        target &&
+          (target.tagName === "BUTTON" ||
+            target.tagName === "A" ||
+            target.tagName === "SUMMARY" ||
+            role === "button" ||
+            role === "tab" ||
+            role === "menuitem"),
+      );
+
+      if (!e.metaKey && !e.ctrlKey && !e.altKey) {
+        const routeToChat = shouldRouteScrollToChat(target);
+        const chatScrollEl = routeToChat
+          ? document.querySelector<HTMLElement>('[data-chat-scroll="true"]')
+          : null;
+
+        if (
+          e.key === "ArrowDown" ||
+          e.key === "ArrowUp" ||
+          e.key === "PageDown" ||
+          e.key === "PageUp"
+        ) {
+          const isVerticalArrow = e.key === "ArrowDown" || e.key === "ArrowUp";
+          const allowArrowHere =
+            !isVerticalArrow ||
+            (role !== "tab" && !target?.closest?.('[role="tablist"]'));
+
+          if (allowArrowHere && (routeToChat || (!inDialog && !inInnerScroller))) {
+            e.preventDefault();
+            const isDown = e.key === "ArrowDown" || e.key === "PageDown";
+            if (routeToChat) {
+              pageScroller.cancel();
+              const chatHeight =
+                chatScrollEl?.clientHeight || Math.round(window.innerHeight * 0.7);
+              const magnitude = isVerticalArrow
+                ? e.repeat
+                  ? 52
+                  : 115
+                : Math.round(chatHeight * 0.8);
+              dispatchChatSmoothScroll({ deltaY: isDown ? magnitude : -magnitude });
+            } else {
+              const magnitude = isVerticalArrow
+                ? e.repeat
+                  ? 52
+                  : 120
+                : Math.round(window.innerHeight * 0.8);
+              pageScroller.nudge(isDown ? magnitude : -magnitude);
+            }
+            return;
+          }
+        } else if (e.key === " " && !isInteractiveControl) {
+          if (routeToChat) {
+            e.preventDefault();
+            pageScroller.cancel();
+            const chatHeight =
+              chatScrollEl?.clientHeight || Math.round(window.innerHeight * 0.65);
+            const step = Math.round(chatHeight * 0.78);
+            dispatchChatSmoothScroll({ deltaY: e.shiftKey ? -step : step });
+            return;
+          }
+          if (!inDialog && !inInnerScroller) {
+            e.preventDefault();
+            const step = Math.round(window.innerHeight * 0.78);
+            pageScroller.nudge(e.shiftKey ? -step : step);
+            return;
+          }
+        } else if (e.key === "Home" || e.key === "End") {
+          if (routeToChat && chatScrollEl) {
+            e.preventDefault();
+            pageScroller.cancel();
+            const maxChat = Math.max(
+              0,
+              chatScrollEl.scrollHeight - chatScrollEl.clientHeight,
+            );
+            dispatchChatSmoothScroll({ top: e.key === "Home" ? 0 : maxChat });
+            return;
+          }
+          if (!inDialog && !inInnerScroller) {
+            e.preventDefault();
+            pageScroller.cancel();
+            window.scrollTo({
+              top:
+                e.key === "Home" ? 0 : document.documentElement.scrollHeight,
+              behavior: "smooth",
+            });
+            return;
+          }
+        }
+      }
+
+      const hasBlockingOverlay =
+        Boolean(
+          document.querySelector(
+            '[data-chat-panel="true"][data-chat-overlay="true"]',
+          ),
+        ) ||
+        (window.innerWidth < 1024 &&
+          Boolean(document.querySelector('[data-chat-panel="true"]')));
+
+      if (inDialog || hasBlockingOverlay || e.metaKey || e.ctrlKey || e.altKey) {
         return;
       }
 
@@ -316,12 +377,18 @@ export default function App() {
         "6": "contact",
       };
 
+      const lowerKey = e.key.toLowerCase();
       if (sectionMap[e.key]) {
         e.preventDefault();
+        pageScroller.cancel();
         document
           .getElementById(sectionMap[e.key])
           ?.scrollIntoView({ behavior: "smooth" });
-      } else if (e.key.toLowerCase() === "a") {
+      } else if (lowerKey === "t") {
+        e.preventDefault();
+        pageScroller.cancel();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      } else if (lowerKey === "a") {
         e.preventDefault();
         setIsChatModalOpen(true);
       } else if (e.key === "?") {
@@ -331,8 +398,17 @@ export default function App() {
     };
 
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isChatModalOpen, isShortcutOpen, pendingChallenge]);
+    window.addEventListener("wheel", cancelPageScroll, { passive: true });
+    window.addEventListener("touchstart", cancelPageScroll, { passive: true });
+    window.addEventListener("pointerdown", cancelPageScroll, { passive: true });
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("wheel", cancelPageScroll);
+      window.removeEventListener("touchstart", cancelPageScroll);
+      window.removeEventListener("pointerdown", cancelPageScroll);
+      pageScroller.cancel();
+    };
+  }, [isShortcutOpen, pendingChallenge]);
 
   const dismissPendingChallenge = useCallback(() => {
     setPendingChallenge((prev) => {
@@ -356,6 +432,34 @@ export default function App() {
     return () => window.removeEventListener("keydown", onEsc);
   }, [pendingChallenge, dismissPendingChallenge]);
 
+  const handleCloseChatModal = useCallback(() => {
+    setIsChatModalOpen(false);
+    setChatQuery("");
+  }, []);
+
+  const handleLaunchChatChannel = useCallback(
+    (ch: DirectChannel, customText?: string) => {
+      void launchDirectChannel(ch, undefined, customText);
+    },
+    [launchDirectChannel],
+  );
+
+  const handleChatHumanVerified = useCallback(() => {
+    humanVerifiedRef.current = true;
+  }, []);
+
+  const handleChatRequestVerification = useCallback(
+    (onVerified: (token: string) => void, onCancel: () => void) => {
+      humanVerifiedRef.current = false;
+      setPendingChallenge({ kind: "chat", onVerified, onCancel });
+    },
+    [],
+  );
+
+  const handleClearChannelError = useCallback(() => {
+    setChannelError(null);
+  }, []);
+
   return (
     <MotionConfig reducedMotion="user">
       <div className="min-h-screen bg-[#F7F4EE] text-[#18181B] flex flex-col font-sans selection:bg-[#2563EB]/20 selection:text-[#1E3A8A]">
@@ -366,6 +470,9 @@ export default function App() {
           onTokenChange={handleTurnstileTokenChange}
           onInteractiveChange={(req) => {
             interactiveRequiredRef.current = req;
+          }}
+          onStatusChange={(next) => {
+            turnstileStatusRef.current = next;
           }}
         />
 
@@ -392,14 +499,6 @@ export default function App() {
             resolvingChannel={resolvingChannel}
             channelError={channelError}
             onClearChannelError={() => setChannelError(null)}
-            composerMode={composerMode}
-            onComposerModeChange={setComposerMode}
-            emailDraft={emailDraft}
-            onEmailDraftChange={setEmailDraft}
-            selectedClient={selectedEmailClient}
-            onSelectedClientChange={setSelectedEmailClient}
-            whatsappDraft={whatsappDraft}
-            onWhatsappDraftChange={setWhatsappDraft}
           />
         </main>
 
@@ -408,39 +507,41 @@ export default function App() {
           onOpenShortcuts={() => setIsShortcutOpen(true)}
         />
 
-        {/* Fixed Floating Dock — isolated container ensures position:fixed works reliably */}
-        <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-40 flex items-center gap-2 pointer-events-none">
-          <motion.button
-            type="button"
-            whileHover={{ y: -2, scale: 1.04 }}
-            whileTap={{ y: 1, scale: 0.95 }}
-            transition={{ type: "spring", stiffness: 420, damping: 24 }}
-            onClick={() => setIsShortcutOpen(true)}
-            aria-label="Open Quick Shortcuts"
-            title="Quick Shortcuts (⌘K / ?)"
-            className="pointer-events-auto h-11 px-3 rounded-full paper-cutout-sm skeuo-btn-ivory cursor-pointer flex items-center gap-1.5 text-xs font-mono font-bold text-[#18181B]"
-          >
-            <Command className="w-3.5 h-3.5 text-[#2563EB]" />
-            <span className="hidden sm:inline">K</span>
-          </motion.button>
+        {/* Fixed Floating Dock — hidden while AI Twin side panel / modal is open */}
+        {!isChatModalOpen && (
+          <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-40 flex items-center gap-2 pointer-events-none">
+            <motion.button
+              type="button"
+              whileHover={{ y: -2, scale: 1.04 }}
+              whileTap={{ y: 1, scale: 0.95 }}
+              transition={{ type: "spring", stiffness: 420, damping: 24 }}
+              onClick={() => setIsShortcutOpen(true)}
+              aria-label="Open Quick Shortcuts"
+              title="Quick Shortcuts (⌘K / ?)"
+              className="pointer-events-auto h-11 px-3 rounded-full paper-cutout-sm skeuo-btn-ivory cursor-pointer flex items-center gap-1.5 text-xs font-mono font-bold text-[#18181B]"
+            >
+              <Command className="w-3.5 h-3.5 text-[#2563EB]" />
+              <span className="hidden sm:inline">K</span>
+            </motion.button>
 
-          <motion.button
-            type="button"
-            whileHover={{ y: -3, scale: 1.04 }}
-            whileTap={{ y: 1, scale: 0.96 }}
-            transition={{ type: "spring", stiffness: 420, damping: 24 }}
-            onClick={() => setIsChatModalOpen(true)}
-            className="pointer-events-auto h-11 px-[0.6rem] rounded-full paper-cutout-sm skeuo-btn-cobalt cursor-pointer flex items-center gap-2.5"
-            aria-label="Open AI Twin Chatbot"
-          >
-            <span className="p-1.5 rounded-full bg-gradient-to-br from-[#FB923C] to-[#EA580C] shadow-xs flex items-center justify-center">
-              <Bot className="w-3.5 h-3.5 text-white" />
-            </span>
-            <span className="text-xs font-bold font-mono tracking-tight text-white whitespace-nowrap">
-              Ask AI Twin
-            </span>
-          </motion.button>
-        </div>
+            <motion.button
+              type="button"
+              whileHover={{ y: -3, scale: 1.04 }}
+              whileTap={{ y: 1, scale: 0.96 }}
+              transition={{ type: "spring", stiffness: 420, damping: 24 }}
+              onClick={() => setIsChatModalOpen(true)}
+              className="pointer-events-auto h-11 px-[0.6rem] rounded-full paper-cutout-sm skeuo-btn-cobalt cursor-pointer flex items-center gap-2.5"
+              aria-label="Open AI Twin Chatbot"
+            >
+              <span className="p-1.5 rounded-full bg-gradient-to-br from-[#FB923C] to-[#EA580C] shadow-xs flex items-center justify-center">
+                <Bot className="w-3.5 h-3.5 text-white" />
+              </span>
+              <span className="text-xs font-bold font-mono tracking-tight text-white whitespace-nowrap">
+                Ask AI Twin
+              </span>
+            </motion.button>
+          </div>
+        )}
 
         <ShortcutPalette
           isOpen={isShortcutOpen}
@@ -451,36 +552,21 @@ export default function App() {
           resolvingChannel={resolvingChannel}
         />
 
-        <AnimatePresence>
-          {isChatModalOpen && (
-            <AgentChatbot
-              isModal={true}
-              onCloseModal={() => {
-                setIsChatModalOpen(false);
-                setChatQuery("");
-              }}
-              initialQuery={chatQuery}
-              uiContext={chatUiContext}
-              onSyncContactAction={handleSyncContactAction}
-              onLaunchChannel={(ch, customText) =>
-                void launchDirectChannel(ch, undefined, customText)
-              }
-              resolvingChannel={resolvingChannel}
-              getTurnstileToken={ensureBackgroundToken}
-              onTokenUsed={refreshTurnstile}
-              onHumanVerified={() => {
-                humanVerifiedRef.current = true;
-              }}
-              onRequestVerification={(onVerified, onCancel) => {
-                humanVerifiedRef.current = false;
-                setPendingChallenge({ kind: "chat", onVerified, onCancel });
-              }}
-              isVerificationPending={pendingChallenge !== null}
-              channelError={channelError}
-              onClearChannelError={() => setChannelError(null)}
-            />
-          )}
-        </AnimatePresence>
+        <AgentChatbot
+          isModal={true}
+          isOpen={isChatModalOpen}
+          onCloseModal={handleCloseChatModal}
+          initialQuery={chatQuery}
+          onLaunchChannel={handleLaunchChatChannel}
+          resolvingChannel={resolvingChannel}
+          getTurnstileToken={ensureBackgroundToken}
+          onTokenUsed={refreshTurnstile}
+          onHumanVerified={handleChatHumanVerified}
+          onRequestVerification={handleChatRequestVerification}
+          isVerificationPending={pendingChallenge !== null}
+          channelError={channelError}
+          onClearChannelError={handleClearChannelError}
+        />
 
         {/* Unified Single-Card Verification Dialog (Shared by Chat, WhatsApp & Phone Call) */}
         <AnimatePresence>

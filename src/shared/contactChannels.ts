@@ -40,32 +40,62 @@ export interface WhatsAppDraft {
   message: string;
 }
 
-export interface WhatsAppPreset {
+export interface ContactMessageTemplate {
   id: string;
   label: string;
+  subject: string;
   buildMessage: (senderName?: string) => string;
 }
 
-export const WHATSAPP_PRESETS: ReadonlyArray<WhatsAppPreset> = [
+/** Shared starter templates used consistently across Email, WhatsApp, and in-chat agent cards. */
+export const CONTACT_MESSAGE_TEMPLATES: ReadonlyArray<ContactMessageTemplate> = [
   {
     id: "hiring",
     label: "Role / Opportunity",
+    subject: "Engineering Role Opportunity",
     buildMessage: (senderName) =>
       `I'd love to discuss an engineering opportunity${senderName ? ` with ${senderName}` : ""} regarding AI/cloud systems.`,
   },
   {
     id: "collaboration",
     label: "Project / Consulting",
+    subject: "AI & Cloud Architecture Collaboration",
     buildMessage: () =>
       "I reviewed your portfolio and would like to explore collaborating on an AI/cloud architecture project.",
   },
   {
     id: "intro",
     label: "Quick Intro",
+    subject: "Quick Intro via Portfolio",
     buildMessage: () =>
       "Quick hello after checking out your portfolio — are you open for a brief chat this week?",
   },
 ];
+
+export interface WhatsAppPreset {
+  id: string;
+  label: string;
+  buildMessage: (senderName?: string) => string;
+}
+
+export const WHATSAPP_PRESETS: ReadonlyArray<WhatsAppPreset> =
+  CONTACT_MESSAGE_TEMPLATES.map((t) => ({
+    id: t.id,
+    label: t.label,
+    buildMessage: t.buildMessage,
+  }));
+
+export const EMAIL_PRESETS: ReadonlyArray<{
+  id: string;
+  label: string;
+  subject: string;
+  buildMessage: (senderName?: string) => string;
+}> = CONTACT_MESSAGE_TEMPLATES.map((t) => ({
+  id: t.id,
+  label: t.label,
+  subject: t.subject,
+  buildMessage: t.buildMessage,
+}));
 
 export const emailInquirySchema = z.object({
   name: z
@@ -199,6 +229,33 @@ export function openEmailClientWindow(
   }
 }
 
+/** Non-blocking inquiry backup log shared by ContactSection and self-contained in-chat email cards. */
+export async function backupEmailInquiry(
+  sanitized: {
+    name: string;
+    email: string;
+    subject: string;
+    message: string;
+    client: EmailClient;
+  },
+  turnstileToken?: string,
+): Promise<void> {
+  try {
+    await fetch("/api/contact", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ...sanitized,
+        ...(turnstileToken
+          ? { turnstileToken, "cf-turnstile-response": turnstileToken }
+          : {}),
+      }),
+    });
+  } catch {
+    // Non-blocking background log
+  }
+}
+
 /** Browser clipboard helper with textarea fallback shared across contact/chat/palette components. */
 export async function copyTextToClipboard(text: string): Promise<boolean> {
   if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
@@ -286,6 +343,7 @@ export type ContactAssistantAction =
       client: EmailClient;
       draft: EmailDraft;
       urls: EmailClientUrls;
+      needsCompletion?: boolean;
     }
   | {
       id: string;
@@ -293,12 +351,108 @@ export type ContactAssistantAction =
       label: string;
       draft: WhatsAppDraft;
       formattedText: string;
+      needsCompletion?: boolean;
     }
   | {
       id: string;
       type: "phone-call";
       label: string;
     };
+
+export function createEmailComposerAction(
+  opts: {
+    id?: string;
+    name?: string;
+    email?: string;
+    subject?: string;
+    message?: string;
+    client?: EmailClient;
+    templateId?: string;
+    recipientEmail?: string;
+  } = {},
+): Extract<ContactAssistantAction, { type: "email-inquiry" }> {
+  const template = opts.templateId
+    ? CONTACT_MESSAGE_TEMPLATES.find((t) => t.id === opts.templateId)
+    : undefined;
+  const name = (opts.name || "").trim();
+  const email = (opts.email || "").trim();
+  const subject =
+    (opts.subject || "").trim() ||
+    template?.subject ||
+    (name ? `Portfolio Inquiry from ${name}` : "Portfolio Inquiry");
+  const message =
+    (opts.message || "").trim() ||
+    template?.buildMessage(name || undefined) ||
+    "";
+  const client: EmailClient = opts.client || "gmail";
+  const recipient = opts.recipientEmail || DEFAULT_RECIPIENT_EMAIL;
+  const validation = validateEmailInquiry({
+    name,
+    email,
+    subject,
+    message,
+    client,
+  });
+  const urls = buildEmailClientUrls(recipient, {
+    name: name || "Visitor",
+    email: email || "",
+    subject,
+    message: message || "",
+  });
+
+  return {
+    id: opts.id || `email-${Date.now()}`,
+    type: "email-inquiry",
+    label: `Open in ${getEmailClientLabel(client)}`,
+    client,
+    draft: { name, email, subject, message },
+    urls,
+    ...(validation.valid ? {} : { needsCompletion: true }),
+  };
+}
+
+export function createWhatsAppComposerAction(
+  opts: {
+    id?: string;
+    name?: string;
+    topic?: string;
+    message?: string;
+    templateId?: string;
+  } = {},
+): Extract<ContactAssistantAction, { type: "whatsapp-message" }> {
+  const template = opts.templateId
+    ? CONTACT_MESSAGE_TEMPLATES.find((t) => t.id === opts.templateId)
+    : undefined;
+  const name = (opts.name || "").trim();
+  const topic = (opts.topic || template?.label || "").trim() || undefined;
+  const message =
+    (opts.message || "").trim() ||
+    template?.buildMessage(name || undefined) ||
+    "";
+  const formattedText = message
+    ? formatWhatsAppMessage({ name, topic, message })
+    : "";
+  const validation = validateWhatsAppInquiry({ name, message, topic });
+
+  return {
+    id: opts.id || `wa-${Date.now()}`,
+    type: "whatsapp-message",
+    label: "Send via WhatsApp",
+    draft: { name, message },
+    formattedText,
+    ...(validation.valid ? {} : { needsCompletion: true }),
+  };
+}
+
+export function createPhoneCallAction(
+  id = `call-${Date.now()}`,
+): Extract<ContactAssistantAction, { type: "phone-call" }> {
+  return {
+    id,
+    type: "phone-call",
+    label: "Call Direct Voice Line",
+  };
+}
 
 export interface ChatUiContext {
   composerMode?: ComposerMode;
@@ -314,7 +468,11 @@ export interface ContactToolPropertySpec {
 }
 
 export interface ContactToolSpec {
-  name: "prepare_email_inquiry" | "prepare_whatsapp_message" | "initiate_phone_call";
+  name:
+    | "prepare_email_inquiry"
+    | "prepare_whatsapp_message"
+    | "initiate_phone_call"
+    | "open_contact_composer";
   description: string;
   properties: Record<string, ContactToolPropertySpec>;
   required?: readonly string[];
@@ -323,9 +481,53 @@ export interface ContactToolSpec {
 /** Pure tool metadata descriptors consumed by the backend Gemini tool mapper. */
 export const CONTACT_TOOL_SPECS: ReadonlyArray<ContactToolSpec> = [
   {
+    name: "open_contact_composer",
+    description:
+      "Open a self-contained, interactive Email, WhatsApp, or Phone Call composer card directly inside the chat bubble whenever the visitor wants to contact Altaj or draft/customize a message (even before all fields are known). Supports starter templates cleanly.",
+    properties: {
+      channel: {
+        type: "STRING",
+        enum: ["email", "whatsapp", "call"],
+        description: "Contact channel card to render directly inside chat.",
+      },
+      templateId: {
+        type: "STRING",
+        enum: CONTACT_MESSAGE_TEMPLATES.map((t) => t.id),
+        description:
+          "Optional starter template ('hiring', 'collaboration', or 'intro').",
+      },
+      name: {
+        type: "STRING",
+        description: "Optional visitor name.",
+      },
+      email: {
+        type: "STRING",
+        description: "Optional visitor reply-to email.",
+      },
+      subject: {
+        type: "STRING",
+        description: "Optional email subject line.",
+      },
+      topic: {
+        type: "STRING",
+        description: "Optional WhatsApp greeting topic.",
+      },
+      message: {
+        type: "STRING",
+        description: "Optional drafted message body.",
+      },
+      client: {
+        type: "STRING",
+        enum: EMAIL_CLIENTS.map((c) => c.id),
+        description: "Preferred email client (defaults to gmail).",
+      },
+    },
+    required: ["channel"],
+  },
+  {
     name: "prepare_email_inquiry",
     description:
-      "Draft and validate a pre-filled email inquiry to Altaj Virani once the visitor's name, email address, and message body are known (use defaults for subject and client if omitted). Produces direct launch buttons and syncs the Contact form.",
+      "Validate and prepare a complete pre-filled email inquiry card right inside the chat bubble when the visitor's name, valid email address, and message body are already known.",
     properties: {
       name: {
         type: "STRING",
@@ -354,7 +556,7 @@ export const CONTACT_TOOL_SPECS: ReadonlyArray<ContactToolSpec> = [
   {
     name: "prepare_whatsapp_message",
     description:
-      "Compose a custom WhatsApp message draft to Altaj Virani when the visitor wants to message him on WhatsApp. Never reveals any phone number; attaches a Turnstile-protected launch button in the chat.",
+      "Compose an interactive custom WhatsApp message card right inside chat when the visitor wants to message Altaj on WhatsApp. Never reveals any phone number; includes editable fields and Turnstile-protected launch inside the chat card.",
     properties: {
       name: {
         type: "STRING",
@@ -363,7 +565,7 @@ export const CONTACT_TOOL_SPECS: ReadonlyArray<ContactToolSpec> = [
       topic: {
         type: "STRING",
         description:
-          "Optional short topic context (e.g. Role, Project, Quick Intro).",
+          "Optional short topic context (e.g. Role / Opportunity, Project / Consulting, Quick Intro).",
       },
       message: {
         type: "STRING",
@@ -375,7 +577,7 @@ export const CONTACT_TOOL_SPECS: ReadonlyArray<ContactToolSpec> = [
   {
     name: "initiate_phone_call",
     description:
-      "Provide a Turnstile-protected button in chat allowing the visitor to call Altaj Virani directly when they ask to phone or call him. Never reveals or outputs any phone number.",
+      "Provide a Turnstile-protected direct phone call button right inside chat when the visitor asks to phone or call Altaj. Never reveals or outputs any phone number.",
     properties: {
       reason: {
         type: "STRING",
@@ -394,7 +596,7 @@ export interface ContactToolExecutionResult {
 
 /**
  * Executes a contact tool call server-side using the exact same schemas and URL/text
- * builders used by the ContactSection UI and /api/contact endpoint.
+ * builders used by the ContactSection UI, /api/contact, and in-chat cards.
  */
 export function executeContactToolCall(
   toolName: string,
@@ -403,13 +605,80 @@ export function executeContactToolCall(
 ): ContactToolExecutionResult {
   const safeArgs = args && typeof args === "object" ? args : {};
 
+  if (toolName === "open_contact_composer") {
+    const channel = safeArgs.channel;
+    const templateId =
+      typeof safeArgs.templateId === "string" ? safeArgs.templateId : undefined;
+    const name = typeof safeArgs.name === "string" ? safeArgs.name : undefined;
+    const email =
+      typeof safeArgs.email === "string" ? safeArgs.email : undefined;
+    const subject =
+      typeof safeArgs.subject === "string" ? safeArgs.subject : undefined;
+    const topic =
+      typeof safeArgs.topic === "string" ? safeArgs.topic : undefined;
+    const message =
+      typeof safeArgs.message === "string" ? safeArgs.message : undefined;
+    const client = EMAIL_CLIENTS.some((c) => c.id === safeArgs.client)
+      ? (safeArgs.client as EmailClient)
+      : "gmail";
+
+    if (channel === "email") {
+      const action = createEmailComposerAction({
+        name,
+        email,
+        subject,
+        message,
+        client,
+        templateId: templateId || (!message ? "intro" : undefined),
+        recipientEmail,
+      });
+      return {
+        ok: true,
+        action,
+        summaryForModel: action.needsCompletion
+          ? `Opened an interactive email composer card right inside the chat for ${recipientEmail}. Tell the visitor they can pick a starter template, fill in any missing fields directly in the card below, and open it in Gmail, Outlook, Yahoo, or their mail app.`
+          : `Prepared a pre-filled ${getEmailClientLabel(client)} email draft card directly inside chat for ${recipientEmail}. The visitor can edit or send it right below.`,
+      };
+    }
+
+    if (channel === "whatsapp") {
+      const action = createWhatsAppComposerAction({
+        name,
+        topic,
+        message,
+        templateId: templateId || (!message ? "intro" : undefined),
+      });
+      return {
+        ok: true,
+        action,
+        summaryForModel:
+          "Opened an interactive WhatsApp message card right inside chat with quick templates, inline editing, and a Turnstile-protected launch button (do not output any phone number).",
+      };
+    }
+
+    if (channel === "call") {
+      return {
+        ok: true,
+        action: createPhoneCallAction(),
+        summaryForModel:
+          "Attached a Turnstile-protected direct phone call button right inside chat (no phone number is shown or disclosed).",
+      };
+    }
+
+    return {
+      ok: false,
+      error: "Unsupported contact channel.",
+      summaryForModel: "Unsupported contact channel requested.",
+    };
+  }
+
   if (toolName === "prepare_email_inquiry") {
     const validation = validateEmailInquiry(safeArgs);
     if (!validation.valid || !validation.sanitized) {
       return {
         ok: false,
         error: validation.error,
-        summaryForModel: `Missing or invalid email field: ${validation.error}. Ask the visitor briefly for what is missing.`,
+        summaryForModel: `Missing or invalid email field: ${validation.error}. Ask briefly or call open_contact_composer(channel="email") to let the visitor fill it inside chat.`,
       };
     }
 
@@ -432,7 +701,7 @@ export function executeContactToolCall(
         draft: { name, email, subject, message },
         urls,
       },
-      summaryForModel: `Prepared a pre-filled ${label} email draft to ${recipientEmail} with subject "${subject}". The visitor now has direct one-click buttons in chat to open it or edit it in the Contact form.`,
+      summaryForModel: `Prepared a pre-filled ${label} email draft to ${recipientEmail} with subject "${subject}". Tell the visitor they can review, customize, copy, or launch it directly from the interactive card below.`,
     };
   }
 
@@ -442,7 +711,7 @@ export function executeContactToolCall(
       return {
         ok: false,
         error: validation.error,
-        summaryForModel: `Invalid WhatsApp draft: ${validation.error}. Ask the visitor what note they want to send.`,
+        summaryForModel: `Invalid WhatsApp draft: ${validation.error}. Ask the visitor what note they want to send or call open_contact_composer(channel="whatsapp").`,
       };
     }
 
@@ -460,7 +729,7 @@ export function executeContactToolCall(
         formattedText,
       },
       summaryForModel:
-        "Prepared the custom WhatsApp message draft and synced it into the Contact section. A Turnstile-protected WhatsApp launch button and copy button are attached below (do not output any phone number).",
+        "Prepared the custom WhatsApp message directly inside the chat card. A Turnstile-protected launch button, inline editor, templates, and copy button are attached below (do not output any phone number).",
     };
   }
 
@@ -468,13 +737,9 @@ export function executeContactToolCall(
     phoneCallSchema.safeParse(safeArgs);
     return {
       ok: true,
-      action: {
-        id: `call-${Date.now()}`,
-        type: "phone-call",
-        label: "Call Direct Voice Line",
-      },
+      action: createPhoneCallAction(),
       summaryForModel:
-        "Attached a Turnstile-protected direct phone call button for the visitor below (no phone number is shown or disclosed).",
+        "Attached a Turnstile-protected direct phone call button right inside chat below (no phone number is shown or disclosed).",
     };
   }
 

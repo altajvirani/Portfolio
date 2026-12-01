@@ -14,6 +14,7 @@ import {
   ExternalLink,
   Copy,
   Check,
+  RotateCcw,
 } from "lucide-react";
 import { motion } from "motion/react";
 import { SOCIAL_LINKS } from "../data/portfolioData.ts";
@@ -28,7 +29,9 @@ import {
   type EmailDraft,
   type WhatsAppDraft,
   EMAIL_CLIENTS,
+  EMAIL_PRESETS,
   WHATSAPP_PRESETS,
+  backupEmailInquiry,
   buildEmailClientUrls,
   copyTextToClipboard,
   formatWhatsAppMessage,
@@ -178,21 +181,9 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
     }
 
     // 2. Silently backup/log the inquiry to server in the background
-    try {
-      await fetch("/api/contact", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...validation.sanitized,
-          turnstileToken,
-          "cf-turnstile-response": turnstileToken,
-        }),
-      });
-      if (turnstileToken) {
-        onRefreshTurnstile?.();
-      }
-    } catch {
-      // Non-blocking fire-and-forget
+    await backupEmailInquiry(validation.sanitized, turnstileToken);
+    if (turnstileToken) {
+      onRefreshTurnstile?.();
     }
 
     setSubmissionResult({
@@ -404,7 +395,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
                     href={SOCIAL_LINKS.linkedin}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="w-full min-h-[42px] p-2.5 rounded-xl bg-white border border-[#BFDBFE] hover:bg-[#EFF6FF] hover:border-[#2563EB] shadow-xs text-[11px] sm:text-xs font-mono font-bold text-[#18181B] flex items-center gap-2 min-w-0 transition-all cursor-pointer"
+                    className="w-full min-h-[42px] p-2.5 rounded-xl bg-[#FAFBFD] border border-[#DCE8FC] hover:bg-[#F1F6FE] hover:border-[#2563EB] shadow-xs text-[11px] sm:text-xs font-mono font-bold text-[#1E3A8A] flex items-center gap-2 min-w-0 transition-all cursor-pointer"
                   >
                     <Linkedin className="w-4 h-4 text-[#2563EB] shrink-0" />
                     <span className="truncate">LinkedIn</span>
@@ -433,7 +424,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
                     href={SOCIAL_LINKS.x}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="w-full min-h-[42px] p-2.5 rounded-xl bg-white border border-[#D4CEC3] hover:bg-[#F4F4F5] hover:border-[#18181B] shadow-xs text-[11px] sm:text-xs font-mono font-bold text-[#18181B] flex items-center gap-2 min-w-0 transition-all cursor-pointer"
+                    className="w-full min-h-[42px] p-2.5 rounded-xl bg-[#FAFAFB] border border-[#E4E4E7] hover:bg-[#F4F4F5] hover:border-[#18181B] shadow-xs text-[11px] sm:text-xs font-mono font-bold text-[#18181B] flex items-center gap-2 min-w-0 transition-all cursor-pointer"
                   >
                     <XIcon className="w-4 h-4 text-[#18181B] shrink-0" />
                     <span className="truncate">X (Twitter)</span>
@@ -462,7 +453,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
                     href={SOCIAL_LINKS.instagram}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="w-full min-h-[42px] p-2.5 rounded-xl bg-white border border-[#FBCFE8] hover:bg-[#FDF2F8] hover:border-[#DB2777] shadow-xs text-[11px] sm:text-xs font-mono font-bold text-[#18181B] flex items-center gap-2 min-w-0 transition-all cursor-pointer"
+                    className="w-full min-h-[42px] p-2.5 rounded-xl bg-[#FFFAFC] border border-[#FADCEB] hover:bg-[#FDF2F8] hover:border-[#DB2777] shadow-xs text-[11px] sm:text-xs font-mono font-bold text-[#831843] flex items-center gap-2 min-w-0 transition-all cursor-pointer"
                   >
                     <Instagram className="w-4 h-4 text-[#DB2777] shrink-0" />
                     <span className="truncate">Instagram</span>
@@ -498,7 +489,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
                       onLaunchChannel?.("whatsapp", customText);
                     }}
                     aria-label="Message Altaj Virani on WhatsApp"
-                    className="w-full min-h-[42px] p-2.5 rounded-xl bg-[#ECFDF5] border border-[#6EE7B7] hover:bg-[#D1FAE5] hover:border-[#059669] disabled:opacity-75 shadow-xs text-[11px] sm:text-xs font-mono font-bold text-[#065F46] flex items-center gap-2 min-w-0 transition-all cursor-pointer"
+                    className="w-full min-h-[42px] p-2.5 rounded-xl bg-[#F9FEFB] border border-[#D1F5E3] hover:bg-[#ECFDF5] hover:border-[#059669] disabled:opacity-75 shadow-xs text-[11px] sm:text-xs font-mono font-bold text-[#065F46] flex items-center gap-2 min-w-0 transition-all cursor-pointer"
                   >
                     {resolvingChannel === "whatsapp" ? (
                       <>
@@ -536,7 +527,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
                     href={SOCIAL_LINKS.github}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="w-full min-h-[42px] p-2.5 rounded-xl bg-white border border-[#D4CEC3] hover:bg-[#F4F4F5] hover:border-[#18181B] shadow-xs text-[11px] sm:text-xs font-mono font-bold text-[#18181B] flex items-center gap-2 min-w-0 transition-all cursor-pointer"
+                    className="w-full min-h-[42px] p-2.5 rounded-xl bg-[#F9FAFC] border border-[#DDE3EC] hover:bg-[#EFF2F6] hover:border-[#334155] shadow-xs text-[11px] sm:text-xs font-mono font-bold text-[#1E293B] flex items-center gap-2 min-w-0 transition-all cursor-pointer"
                   >
                     <Github className="w-4 h-4 text-[#18181B] shrink-0" />
                     <span className="truncate">GitHub</span>
@@ -564,7 +555,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
                     href={SOCIAL_LINKS.stackoverflow}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="w-full min-h-[42px] p-2.5 rounded-xl bg-white border border-[#FED7AA] hover:bg-[#FFF7ED] hover:border-[#EA580C] shadow-xs text-[11px] sm:text-xs font-mono font-bold text-[#18181B] flex items-center gap-2 min-w-0 transition-all cursor-pointer"
+                    className="w-full min-h-[42px] p-2.5 rounded-xl bg-[#FFFCF8] border border-[#FCE4C8] hover:bg-[#FFF7ED] hover:border-[#EA580C] shadow-xs text-[11px] sm:text-xs font-mono font-bold text-[#9A3412] flex items-center gap-2 min-w-0 transition-all cursor-pointer"
                   >
                     <StackOverflowIcon className="w-4 h-4 text-[#EA580C] shrink-0" />
                     <span className="truncate">Stack Overflow</span>
@@ -609,47 +600,87 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
               <div
                 role="tablist"
                 aria-label="Contact Composer Mode"
-                className="inline-flex p-1 rounded-xl bg-[#F3EFE6] border border-[#D8D0C1] shadow-inner"
+                onKeyDown={(e) => {
+                  if (
+                    e.key === "ArrowRight" ||
+                    e.key === "ArrowLeft" ||
+                    e.key === "Home" ||
+                    e.key === "End"
+                  ) {
+                    e.preventDefault();
+                    setErrorMsg(null);
+                    setSubmissionResult(null);
+                    const nextMode: ComposerMode =
+                      e.key === "Home"
+                        ? "email"
+                        : e.key === "End"
+                          ? "whatsapp"
+                          : activeMode === "email"
+                            ? "whatsapp"
+                            : "email";
+                    setActiveMode(nextMode);
+                    const tabId =
+                      nextMode === "email"
+                        ? "contact-tab-email"
+                        : "contact-tab-whatsapp";
+                    document.getElementById(tabId)?.focus();
+                  }
+                }}
+                className="w-full sm:w-auto flex sm:inline-flex items-center gap-1.5 p-1 rounded-2xl skeuo-well"
               >
                 <button
+                  id="contact-tab-email"
                   type="button"
                   role="tab"
                   aria-selected={activeMode === "email"}
+                  tabIndex={activeMode === "email" ? 0 : -1}
                   onClick={() => {
                     setErrorMsg(null);
                     setActiveMode("email");
                   }}
-                  className={`px-3 py-1.5 rounded-lg font-mono text-[11px] font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+                  className={`flex-1 sm:flex-initial justify-center px-3.5 py-2 sm:py-1.5 rounded-xl font-mono text-[11px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer ${
                     activeMode === "email"
-                      ? "bg-white text-[#18181B] border border-[#D4CBBF] shadow-xs"
-                      : "text-[#52525B] hover:text-[#18181B]"
+                      ? "skeuo-btn-slate text-white"
+                      : "text-[#52525B] hover:text-[#334155] hover:bg-white/75"
                   }`}
                 >
-                  <Mail className="w-3.5 h-3.5 text-[#2563EB]" />
+                  <Mail
+                    className={`w-3.5 h-3.5 shrink-0 ${
+                      activeMode === "email" ? "text-white" : "text-[#475569]"
+                    }`}
+                  />
                   <span>Email Inquiry</span>
                 </button>
                 <button
+                  id="contact-tab-whatsapp"
                   type="button"
                   role="tab"
                   aria-selected={activeMode === "whatsapp"}
+                  tabIndex={activeMode === "whatsapp" ? 0 : -1}
                   onClick={() => {
                     setErrorMsg(null);
                     setSubmissionResult(null);
                     setActiveMode("whatsapp");
                   }}
-                  className={`px-3 py-1.5 rounded-lg font-mono text-[11px] font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+                  className={`flex-1 sm:flex-initial justify-center px-3.5 py-2 sm:py-1.5 rounded-xl font-mono text-[11px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer ${
                     activeMode === "whatsapp"
-                      ? "bg-[#ECFDF5] text-[#065F46] border border-[#6EE7B7] shadow-xs"
-                      : "text-[#52525B] hover:text-[#065F46]"
+                      ? "skeuo-btn-mint text-white"
+                      : "text-[#52525B] hover:text-[#065F46] hover:bg-white/75"
                   }`}
                 >
-                  <WhatsAppIcon className="w-3.5 h-3.5 text-[#059669]" />
+                  <WhatsAppIcon
+                    className={`w-3.5 h-3.5 shrink-0 ${
+                      activeMode === "whatsapp"
+                        ? "text-white"
+                        : "text-[#059669]"
+                    }`}
+                  />
                   <span>WhatsApp Message</span>
                 </button>
               </div>
               <span className="text-[10px] font-mono text-[#71717A] font-medium">
                 {activeMode === "email"
-                  ? "Synced with AI Twin drafts"
+                  ? "Direct client compose"
                   : "Prefills private WhatsApp chat"}
               </span>
             </div>
@@ -685,7 +716,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
                   <span className="text-[11px] font-mono text-[#3F3F46] font-bold block">
                     Quick Message Starters
                   </span>
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="flex flex-wrap gap-2">
                     {WHATSAPP_PRESETS.map((preset) => (
                       <button
                         key={preset.id}
@@ -694,12 +725,15 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
                           setErrorMsg(null);
                           setWhatsappDraft({
                             ...whatsappDraft,
-                            message: preset.buildMessage(whatsappDraft.name),
+                            message: preset.buildMessage(
+                              whatsappDraft.name.trim() || undefined,
+                            ),
                           });
                         }}
-                        className="px-2.5 py-1.5 rounded-lg border border-[#A7F3D0] bg-[#ECFDF5] hover:bg-[#D1FAE5] hover:border-[#059669] text-[11px] font-mono font-semibold text-[#065F46] transition-colors cursor-pointer"
+                        className="px-3 py-1.5 rounded-xl skeuo-btn-ivory text-[11px] font-mono font-bold text-[#065F46] inline-flex items-center gap-1.5 cursor-pointer"
                       >
-                        {preset.label}
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#059669]" />
+                        <span>{preset.label}</span>
                       </button>
                     ))}
                   </div>
@@ -723,7 +757,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
                       })
                     }
                     placeholder="e.g. Alex Rivera"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#FBF8F1] border border-[#D8D0C1] shadow-[inset_0_2px_4px_rgba(24,24,27,0.06)] focus:bg-white focus:border-[#059669] focus:ring-2 focus:ring-[#059669]/20 focus:outline-none text-xs font-mono text-[#18181B] placeholder-[#71717A] transition-all"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#FBF8F1] border border-[#D8D0C1] shadow-[inset_0_2px_4px_rgba(24,24,27,0.06)] focus:bg-white focus:border-[#059669] focus:ring-2 focus:ring-[#059669]/20 focus:outline-none text-xs font-mono text-[#18181B] placeholder-[#71717A] transition-colors"
                   />
                 </div>
 
@@ -756,7 +790,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
                       });
                     }}
                     placeholder="Write your custom message for Altaj on WhatsApp — or ask the AI Twin to prepare one for you..."
-                    className="w-full grow min-h-[120px] px-3.5 py-2.5 rounded-xl bg-[#FBF8F1] border border-[#D8D0C1] shadow-[inset_0_2px_4px_rgba(24,24,27,0.06)] focus:bg-white focus:border-[#059669] focus:ring-2 focus:ring-[#059669]/20 focus:outline-none text-xs font-mono text-[#18181B] placeholder-[#71717A] resize-none transition-all"
+                    className="w-full grow min-h-[120px] px-3.5 py-2.5 rounded-xl bg-[#FBF8F1] border border-[#D8D0C1] shadow-[inset_0_2px_4px_rgba(24,24,27,0.06)] focus:bg-white focus:border-[#059669] focus:ring-2 focus:ring-[#059669]/20 focus:outline-none text-xs font-mono text-[#18181B] placeholder-[#71717A] resize-none transition-colors"
                   />
                 </div>
 
@@ -777,13 +811,13 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
                     disabled={resolvingChannel !== null}
                     whileHover={{ y: -2 }}
                     whileTap={{ scale: 0.98 }}
-                    className="flex-1 min-h-[48px] px-4 py-3 rounded-xl bg-[#059669] hover:bg-[#047857] text-white border border-[#047857] shadow-[0_4px_0_#065F46] disabled:opacity-60 font-mono font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
+                    className="flex-1 min-h-[48px] px-4 py-3 rounded-xl skeuo-btn-mint skeuo-sheen disabled:opacity-60 font-mono font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
                   >
                     {resolvingChannel === "whatsapp" ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin" />
+                      <div className="flex items-center justify-center gap-2">
+                        <TactileSpinner size="sm" />
                         <span>Verifying &amp; Opening WhatsApp…</span>
-                      </>
+                      </div>
                     ) : (
                       <>
                         <WhatsAppIcon className="w-4 h-4 text-white" />
@@ -792,9 +826,11 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
                     )}
                   </motion.button>
 
-                  <button
+                  <motion.button
                     type="button"
                     disabled={!whatsappDraft.message.trim()}
+                    whileHover={{ y: -1 }}
+                    whileTap={{ scale: 0.98 }}
                     onClick={() =>
                       handleCopyWhatsapp(formatWhatsAppMessage(whatsappDraft))
                     }
@@ -813,7 +849,26 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
                         <span>Copy Message</span>
                       </>
                     )}
-                  </button>
+                  </motion.button>
+
+                  <motion.button
+                    type="button"
+                    disabled={
+                      !whatsappDraft.name.trim() &&
+                      !whatsappDraft.message.trim()
+                    }
+                    whileHover={{ y: -1 }}
+                    whileTap={{ scale: 0.98 }}
+                    onClick={() => {
+                      setErrorMsg(null);
+                      setWhatsappDraft({ name: "", message: "" });
+                    }}
+                    aria-label="Clear WhatsApp form"
+                    className="min-h-[48px] px-4 py-3 rounded-xl skeuo-btn-ivory disabled:opacity-50 font-mono font-semibold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5 text-[#52525B]" />
+                    <span>Clear</span>
+                  </motion.button>
                 </div>
               </form>
             ) : submissionResult ? (
@@ -833,7 +888,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
                     href={submissionResult.gmailUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="min-h-[40px] px-3.5 py-2 rounded-xl skeuo-btn-cobalt text-xs font-mono font-bold inline-flex items-center gap-1.5"
+                    className="min-h-[40px] px-3.5 py-2 rounded-xl skeuo-btn-slate text-xs font-mono font-bold inline-flex items-center gap-1.5"
                   >
                     <span>Open in Gmail</span>
                     <ExternalLink className="w-3 h-3" />
@@ -842,7 +897,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
                     href={submissionResult.mailtoUrl}
                     className="min-h-[40px] px-3.5 py-2 rounded-xl skeuo-btn-ivory text-xs font-mono font-semibold inline-flex items-center gap-1.5"
                   >
-                    <Mail className="w-3.5 h-3.5 text-[#2563EB]" />
+                    <Mail className="w-3.5 h-3.5 text-[#475569]" />
                     <span>Default Mail App</span>
                   </a>
                   <a
@@ -910,6 +965,34 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
                   </div>
                 )}
 
+                <div className="space-y-1.5">
+                  <span className="text-[11px] font-mono text-[#3F3F46] font-bold block">
+                    Quick Message Starters
+                  </span>
+                  <div className="flex flex-wrap gap-2">
+                    {EMAIL_PRESETS.map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => {
+                          setErrorMsg(null);
+                          setFormData({
+                            ...formData,
+                            subject: preset.subject,
+                            message: preset.buildMessage(
+                              formData.name.trim() || undefined,
+                            ),
+                          });
+                        }}
+                        className="px-3 py-1.5 rounded-xl skeuo-btn-ivory text-[11px] font-mono font-bold text-[#334155] inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#475569]" />
+                        <span>{preset.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
                     <label
@@ -927,7 +1010,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
                         setFormData({ ...formData, name: e.target.value })
                       }
                       placeholder="e.g. Alex Rivera"
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#FBF8F1] border border-[#D8D0C1] shadow-[inset_0_2px_4px_rgba(24,24,27,0.06)] focus:bg-white focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20 focus:outline-none text-xs font-mono text-[#18181B] placeholder-[#71717A] transition-all"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#FBF8F1] border border-[#D8D0C1] shadow-[inset_0_2px_4px_rgba(24,24,27,0.06)] focus:bg-white focus:border-[#475569] focus:ring-2 focus:ring-[#475569]/20 focus:outline-none text-xs font-mono text-[#18181B] placeholder-[#71717A] transition-colors"
                     />
                   </div>
                   <div className="space-y-1.5">
@@ -946,7 +1029,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
                         setFormData({ ...formData, email: e.target.value })
                       }
                       placeholder="name@company.com"
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#FBF8F1] border border-[#D8D0C1] shadow-[inset_0_2px_4px_rgba(24,24,27,0.06)] focus:bg-white focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20 focus:outline-none text-xs font-mono text-[#18181B] placeholder-[#71717A] transition-all"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#FBF8F1] border border-[#D8D0C1] shadow-[inset_0_2px_4px_rgba(24,24,27,0.06)] focus:bg-white focus:border-[#475569] focus:ring-2 focus:ring-[#475569]/20 focus:outline-none text-xs font-mono text-[#18181B] placeholder-[#71717A] transition-colors"
                     />
                   </div>
                 </div>
@@ -966,7 +1049,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
                       setFormData({ ...formData, subject: e.target.value })
                     }
                     placeholder="Engineering Collaboration / Inquiry"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#FBF8F1] border border-[#D8D0C1] shadow-[inset_0_2px_4px_rgba(24,24,27,0.06)] focus:bg-white focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20 focus:outline-none text-xs font-mono text-[#18181B] placeholder-[#71717A] transition-all"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#FBF8F1] border border-[#D8D0C1] shadow-[inset_0_2px_4px_rgba(24,24,27,0.06)] focus:bg-white focus:border-[#475569] focus:ring-2 focus:ring-[#475569]/20 focus:outline-none text-xs font-mono text-[#18181B] placeholder-[#71717A] transition-colors"
                   />
                 </div>
 
@@ -986,7 +1069,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
                       setFormData({ ...formData, message: e.target.value })
                     }
                     placeholder="Write your note or question here..."
-                    className="w-full grow min-h-[120px] px-3.5 py-2.5 rounded-xl bg-[#FBF8F1] border border-[#D8D0C1] shadow-[inset_0_2px_4px_rgba(24,24,27,0.06)] focus:bg-white focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20 focus:outline-none text-xs font-mono text-[#18181B] placeholder-[#71717A] resize-none transition-all"
+                    className="w-full grow min-h-[120px] px-3.5 py-2.5 rounded-xl bg-[#FBF8F1] border border-[#D8D0C1] shadow-[inset_0_2px_4px_rgba(24,24,27,0.06)] focus:bg-white focus:border-[#475569] focus:ring-2 focus:ring-[#475569]/20 focus:outline-none text-xs font-mono text-[#18181B] placeholder-[#71717A] resize-none transition-colors"
                   />
                 </div>
 
@@ -996,7 +1079,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
                     <span className="text-[11px] font-mono text-[#3F3F46] font-bold">
                       Send From Your Email Client:
                     </span>
-                    <span className="text-[10px] font-mono text-[#2563EB]">
+                    <span className="text-[10px] font-mono text-[#475569]">
                       Opens pre-filled in your client
                     </span>
                   </div>
@@ -1010,14 +1093,14 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
                           onClick={() => setSelectedClient(client.id)}
                           className={`p-2 rounded-xl text-left border transition-all cursor-pointer ${
                             isSelected
-                              ? "bg-[#EFF6FF] border-[#2563EB] shadow-xs ring-1 ring-[#2563EB]/30 text-[#1E3A8A]"
+                              ? "bg-[#F1F5F9] border-[#475569] shadow-xs ring-1 ring-[#475569]/30 text-[#1E293B]"
                               : "bg-[#FBF8F1] border-[#D8D0C1] text-[#3F3F46] hover:bg-white"
                           }`}
                         >
                           <div className="text-[11px] font-mono font-bold flex items-center justify-between">
                             <span>{client.label}</span>
                             {isSelected && (
-                              <span className="w-1.5 h-1.5 rounded-full bg-[#2563EB]" />
+                              <span className="w-1.5 h-1.5 rounded-full bg-[#475569]" />
                             )}
                           </div>
                           <div className="text-[9px] font-mono text-[#71717A] truncate">
@@ -1029,27 +1112,55 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
                   </div>
                 </div>
 
-                <motion.button
-                  type="submit"
-                  disabled={isSending}
-                  whileHover={{ y: -2 }}
-                  whileTap={{ scale: 0.98 }}
-                  className="w-full min-h-[48px] py-3 rounded-xl skeuo-btn-cobalt skeuo-sheen disabled:opacity-60 font-mono font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer mt-1"
-                >
-                  {isSending ? (
-                    <div className="flex items-center justify-center gap-2">
-                      <TactileSpinner size="sm" />
-                      <span>Opening Secure Email Client…</span>
-                    </div>
-                  ) : (
-                    <>
-                      <Send className="w-3.5 h-3.5 text-white" />
-                      <span>
-                        Compose in {getEmailClientLabel(selectedClient)} &rarr;
-                      </span>
-                    </>
-                  )}
-                </motion.button>
+                <div className="flex flex-col sm:flex-row gap-2.5 pt-1 mt-1">
+                  <motion.button
+                    type="submit"
+                    disabled={isSending}
+                    whileHover={{ y: -2 }}
+                    whileTap={{ scale: 0.98 }}
+                    className="flex-1 min-h-[48px] py-3 px-4 rounded-xl skeuo-btn-slate skeuo-sheen disabled:opacity-60 font-mono font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    {isSending ? (
+                      <div className="flex items-center justify-center gap-2">
+                        <TactileSpinner size="sm" />
+                        <span>Opening Secure Email Client…</span>
+                      </div>
+                    ) : (
+                      <>
+                        <Send className="w-3.5 h-3.5 text-white" />
+                        <span>
+                          Compose in {getEmailClientLabel(selectedClient)} &rarr;
+                        </span>
+                      </>
+                    )}
+                  </motion.button>
+
+                  <motion.button
+                    type="button"
+                    disabled={
+                      !formData.name.trim() &&
+                      !formData.email.trim() &&
+                      !formData.subject.trim() &&
+                      !formData.message.trim()
+                    }
+                    whileHover={{ y: -1 }}
+                    whileTap={{ scale: 0.98 }}
+                    onClick={() => {
+                      setErrorMsg(null);
+                      setFormData({
+                        name: "",
+                        email: "",
+                        subject: "",
+                        message: "",
+                      });
+                    }}
+                    aria-label="Clear email form"
+                    className="min-h-[48px] px-4 py-3 rounded-xl skeuo-btn-ivory disabled:opacity-50 font-mono font-semibold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5 text-[#52525B]" />
+                    <span>Clear</span>
+                  </motion.button>
+                </div>
               </form>
             )}
           </div>

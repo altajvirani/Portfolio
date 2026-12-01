@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { memo, useCallback, useEffect, useRef, useState } from "react";
 import {
   Send,
   Bot,
@@ -10,28 +10,184 @@ import {
   FileText,
   X,
   Shield,
+  Maximize2,
+  Minimize2,
 } from "lucide-react";
-import { motion } from "motion/react";
+import { motion, AnimatePresence } from "motion/react";
 import { ChatMessage } from "../types.ts";
 import { MarkdownRenderer } from "./MarkdownRenderer.tsx";
 import { TactileSpinner, SkeuoSkeleton } from "./TactileUI.tsx";
-import { ChatActionTray } from "./ChatActionTray.tsx";
 import {
-  type ChatUiContext,
+  ChatActionTray,
+  type ActionDraftPatch,
+} from "./ChatActionTray.tsx";
+import {
   type ContactAssistantAction,
   type DirectChannel,
   copyTextToClipboard,
+  createEmailComposerAction,
+  createPhoneCallAction,
+  createWhatsAppComposerAction,
 } from "../shared/contactChannels.ts";
+import {
+  createElementSmoothScroller,
+  normalizeWheelDeltaY,
+  type SmoothScrollController,
+} from "../utils/portfolioHelpers.ts";
+
+function clampScroll(value: number, max: number): number {
+  return Math.max(0, Math.min(Math.max(0, max), value));
+}
+
+function findHorizontalScrollTarget(
+  start: HTMLElement | null,
+  boundary: HTMLElement,
+  deltaX: number,
+): HTMLElement | null {
+  let node: HTMLElement | null = start;
+  while (node && node !== boundary) {
+    const maxX = node.scrollWidth - node.clientWidth;
+    if (maxX > 1) {
+      const overflowX = window.getComputedStyle(node).overflowX;
+      if (
+        overflowX === "auto" ||
+        overflowX === "scroll" ||
+        node.tagName === "PRE" ||
+        node.tagName === "TEXTAREA"
+      ) {
+        const canMove = deltaX < 0 ? node.scrollLeft > 0.5 : node.scrollLeft < maxX - 0.5;
+        if (canMove) return node;
+      }
+    }
+    node = node.parentElement;
+  }
+  return null;
+}
+
+function hasAnyOverflowingScroller(
+  start: HTMLElement | null,
+  boundary: HTMLElement,
+): boolean {
+  let node: HTMLElement | null = start;
+  while (node && node !== boundary) {
+    if (node.scrollHeight > node.clientHeight + 1 || node.scrollWidth > node.clientWidth + 1) {
+      const style = window.getComputedStyle(node);
+      if (
+        node.tagName === "TEXTAREA" ||
+        style.overflowY === "auto" ||
+        style.overflowY === "scroll" ||
+        style.overflowX === "auto" ||
+        style.overflowX === "scroll"
+      ) {
+        return true;
+      }
+    }
+    node = node.parentElement;
+  }
+  return false;
+}
+
+function routeVerticalWheelInsideChat(
+  start: HTMLElement | null,
+  cardEl: HTMLElement,
+  messagesEl: HTMLElement | null,
+  deltaY: number,
+): void {
+  let node: HTMLElement | null = start;
+  while (node && node !== cardEl) {
+    const maxY = node.scrollHeight - node.clientHeight;
+    if (maxY > 1) {
+      if (node.tagName === "TEXTAREA") {
+        node.scrollTop = clampScroll(node.scrollTop + deltaY, maxY);
+        return;
+      }
+      if (node !== messagesEl) {
+        const overflowY = window.getComputedStyle(node).overflowY;
+        if (overflowY === "auto" || overflowY === "scroll") {
+          const canMove = deltaY < 0 ? node.scrollTop > 0.5 : node.scrollTop < maxY - 0.5;
+          if (canMove) {
+            node.scrollTop = clampScroll(node.scrollTop + deltaY, maxY);
+            return;
+          }
+        }
+      }
+    }
+    node = node.parentElement;
+  }
+
+  if (messagesEl) {
+    const maxMsgY = messagesEl.scrollHeight - messagesEl.clientHeight;
+    if (maxMsgY > 1) {
+      messagesEl.scrollTop = clampScroll(messagesEl.scrollTop + deltaY, maxMsgY);
+    }
+  }
+}
+
+const CHAT_SESSION_STORAGE_KEY = "altaj_portfolio_chat_session_id";
+const CHAT_SESSION_ID_REGEX = /^[a-zA-Z0-9_-]{8,128}$/;
+
+function generateChatSessionId(): string {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
+    return crypto.randomUUID();
+  }
+  return `sess_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function getOrCreateStoredSessionId(): { id: string; wasRestored: boolean } {
+  if (typeof window === "undefined") {
+    return { id: generateChatSessionId(), wasRestored: false };
+  }
+  try {
+    const existing = window.localStorage.getItem(CHAT_SESSION_STORAGE_KEY);
+    if (existing && CHAT_SESSION_ID_REGEX.test(existing)) {
+      return { id: existing, wasRestored: true };
+    }
+    const fresh = generateChatSessionId();
+    window.localStorage.setItem(CHAT_SESSION_STORAGE_KEY, fresh);
+    return { id: fresh, wasRestored: false };
+  } catch {
+    try {
+      const existing = window.sessionStorage.getItem(CHAT_SESSION_STORAGE_KEY);
+      if (existing && CHAT_SESSION_ID_REGEX.test(existing)) {
+        return { id: existing, wasRestored: true };
+      }
+      const fresh = generateChatSessionId();
+      window.sessionStorage.setItem(CHAT_SESSION_STORAGE_KEY, fresh);
+      return { id: fresh, wasRestored: false };
+    } catch {
+      return { id: generateChatSessionId(), wasRestored: false };
+    }
+  }
+}
+
+function rotateStoredSessionId(): string {
+  const fresh = generateChatSessionId();
+  if (typeof window === "undefined") return fresh;
+  try {
+    window.localStorage.setItem(CHAT_SESSION_STORAGE_KEY, fresh);
+  } catch {
+    try {
+      window.sessionStorage.setItem(CHAT_SESSION_STORAGE_KEY, fresh);
+    } catch {
+      // Ignore restricted storage
+    }
+  }
+  return fresh;
+}
+
+function buildFallbackContactActions(): ContactAssistantAction[] {
+  return [
+    createEmailComposerAction({ templateId: "intro" }),
+    createWhatsAppComposerAction({ templateId: "intro" }),
+    createPhoneCallAction(),
+  ];
+}
 
 interface AgentChatbotProps {
   isModal?: boolean;
+  isOpen?: boolean;
   onCloseModal?: () => void;
   initialQuery?: string;
-  uiContext?: ChatUiContext;
-  onSyncContactAction?: (
-    action: ContactAssistantAction,
-    opts?: { focusSection?: boolean },
-  ) => void;
   onLaunchChannel?: (channel: DirectChannel, customText?: string) => void;
   resolvingChannel?: DirectChannel | null;
   getTurnstileToken?: () => Promise<string>;
@@ -53,15 +209,178 @@ const SUGGESTED_QUERIES = [
   "Tell me about SnapWright VS Code extension",
   "Summarize his IEEE research and AutoQA AI",
   "What is his education & Azure certification stack?",
-  "Help me draft a WhatsApp or email inquiry",
+  "Help me email or WhatsApp Altaj right here",
 ];
+
+const ChatInputBar: React.FC<{
+  initialValue?: string;
+  isLoading: boolean;
+  onSubmitQuery: (query: string) => void;
+}> = memo(({ initialValue = "", isLoading, onSubmitQuery }) => {
+  const [input, setInput] = useState(initialValue);
+
+  useEffect(() => {
+    if (initialValue) {
+      setInput(initialValue);
+    }
+  }, [initialValue]);
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        const trimmed = input.trim();
+        if (!trimmed || isLoading) return;
+        setInput("");
+        onSubmitQuery(trimmed);
+      }}
+      className="p-3 bg-[#FAF8F3] border-t border-[#DCD5C9] flex items-center gap-2"
+    >
+      <input
+        type="text"
+        value={input}
+        onChange={(e) => setInput(e.target.value)}
+        placeholder="Ask about Altaj's experience, agentic AI, MCP, awards..."
+        disabled={isLoading}
+        className="flex-1 min-w-0 skeuo-well rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-[#18181B] placeholder-[#71717A] focus:outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20 transition-colors"
+      />
+      <button
+        type="submit"
+        disabled={isLoading || !input.trim()}
+        className="min-h-[42px] px-4 py-2.5 rounded-xl skeuo-btn-cobalt skeuo-sheen font-mono font-bold text-xs flex items-center gap-1.5 transition-opacity disabled:opacity-45 cursor-pointer shrink-0"
+      >
+        <span>Ask</span>
+        <Send className="w-3.5 h-3.5" />
+      </button>
+    </form>
+  );
+});
+
+const ChatMessageRow: React.FC<{
+  msg: ChatMessage;
+  isLoading: boolean;
+  isCopied: boolean;
+  resolvingChannel: DirectChannel | null;
+  onLaunchChannel?: (channel: DirectChannel, customText?: string) => void;
+  onActionDraftChange: (actionId: string, patch: ActionDraftPatch) => void;
+  onRetryQuery: (retryText: string, failedMsgId: string) => void;
+  onCopy: (id: string, text: string) => void;
+}> = memo(
+  ({
+    msg,
+    isLoading,
+    isCopied,
+    resolvingChannel,
+    onLaunchChannel,
+    onActionDraftChange,
+    onRetryQuery,
+    onCopy,
+  }) => {
+    const isUser = msg.role === "user";
+    return (
+      <div
+        className={`flex items-start gap-2.5 sm:gap-3 ${isUser ? "flex-row-reverse" : ""}`}
+      >
+        <div
+          className={`w-7 h-7 rounded-lg shrink-0 flex items-center justify-center text-xs ${
+            isUser
+              ? "skeuo-btn-tangerine text-white"
+              : "skeuo-btn-cobalt text-white"
+          }`}
+        >
+          {isUser ? (
+            <User className="w-3.5 h-3.5" />
+          ) : (
+            <Bot className="w-3.5 h-3.5" />
+          )}
+        </div>
+
+        <div
+          className={`rounded-xl p-3.5 sm:p-4 text-xs sm:text-sm leading-relaxed ${
+            isUser
+              ? "max-w-[85%] sm:max-w-[78%] bg-gradient-to-b from-[#EFF6FF] to-[#DBEAFE] text-[#1E3A8A] border border-[#93C5FD] shadow-sm"
+              : "max-w-[92%] sm:max-w-[88%] skeuo-card text-[#27272A]"
+          }`}
+        >
+          {isUser ? (
+            <div className="whitespace-pre-wrap">{msg.content}</div>
+          ) : (
+            <>
+              <MarkdownRenderer content={msg.content} />
+              {msg.actions && msg.actions.length > 0 && (
+                <ChatActionTray
+                  actions={msg.actions}
+                  onLaunchChannel={onLaunchChannel}
+                  resolvingChannel={resolvingChannel}
+                  onActionDraftChange={onActionDraftChange}
+                />
+              )}
+            </>
+          )}
+
+          {!isUser && (
+            <div className="mt-3 pt-2.5 border-t border-[#E5DFD5] flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-[#52525B]">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <FileText className="w-3 h-3 text-[#2563EB] shrink-0" />
+                <span>Sources:</span>
+                {msg.sources?.map((s, idx) => (
+                  <span
+                    key={idx}
+                    className="text-[#2563EB] font-semibold underline underline-offset-2"
+                  >
+                    {s}
+                  </span>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-3">
+                {msg.retryQuery && (
+                  <button
+                    type="button"
+                    disabled={isLoading}
+                    onClick={() => onRetryQuery(msg.retryQuery!, msg.id)}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md skeuo-btn-ivory text-[#2563EB] font-bold disabled:opacity-50 cursor-pointer"
+                    title="Retry request"
+                  >
+                    <RefreshCw className="w-3 h-3" />
+                    <span>Retry</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => onCopy(msg.id, msg.content)}
+                  className="inline-flex items-center gap-1 text-[#52525B] hover:text-[#18181B] transition-colors cursor-pointer"
+                  title="Copy response"
+                >
+                  {isCopied ? (
+                    <>
+                      <Check className="w-3 h-3 text-[#16A34A]" />
+                      <span className="text-[#16A34A] font-semibold">
+                        Copied
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3 h-3" />
+                      <span>Copy</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  },
+);
 
 export const AgentChatbot: React.FC<AgentChatbotProps> = ({
   isModal = false,
+  isOpen = true,
   onCloseModal,
   initialQuery = "",
-  uiContext,
-  onSyncContactAction,
   onLaunchChannel,
   resolvingChannel = null,
   getTurnstileToken,
@@ -76,7 +395,7 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
     {
       id: "welcome",
       role: "assistant",
-      content: `Hi! I am Altaj Virani's AI Twin, grounded directly in his canonical profile and resume documents.\n\nAsk me anything about enterprise agentic AI, Model Context Protocol (MCP), Azure Container Apps optimization, SnapWright, Nivesh, IEEE research, awards, or engineering experience.`,
+      content: `Hi! I am Altaj Virani's AI Twin, grounded directly in his canonical profile and resume documents.\n\nAsk me anything about enterprise agentic AI, Model Context Protocol (MCP), Azure Container Apps optimization, SnapWright, Nivesh, IEEE research, awards, or engineering experience — or ask me to help you email, WhatsApp, or call Altaj right here.`,
       sources: ["altaj-virani-resume"],
       timestamp: new Date().toLocaleTimeString([], {
         hour: "2-digit",
@@ -84,43 +403,287 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
       }),
     },
   ]);
-  const [input, setInput] = useState(initialQuery);
   const [isLoading, setIsLoading] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const conversationIdRef = useRef(
-    typeof crypto !== "undefined" && "randomUUID" in crypto
-      ? crypto.randomUUID()
-      : `${Date.now()}-${Math.random().toString(36).slice(2)}`,
-  );
+  const [isExpandedOverlay, setIsExpandedOverlay] = useState(false);
+  const chatDialogRef = useRef<HTMLDivElement>(null);
+  const chatCardRef = useRef<HTMLDivElement>(null);
+  const isChatHoveredRef = useRef(false);
+  const messagesContainerRef = useRef<HTMLDivElement>(null);
+  const chatScrollerRef = useRef<SmoothScrollController | null>(null);
+  const messagesRef = useRef<ChatMessage[]>(messages);
+  messagesRef.current = messages;
+  const isLoadingRef = useRef(isLoading);
+  isLoadingRef.current = isLoading;
+  const prevMessageCountRef = useRef(messages.length);
+  const prevLoadingRef = useRef(isLoading);
 
   useEffect(() => {
-    if (!isModal || !onCloseModal || isVerificationPending) return;
+    const controller = createElementSmoothScroller(
+      () => messagesContainerRef.current,
+      15,
+    );
+    chatScrollerRef.current = controller;
+
+    const onExternalSmoothScroll = (event: Event) => {
+      const customEvent = event as CustomEvent<{ deltaY?: number; top?: number }>;
+      if (typeof customEvent.detail?.top === "number") {
+        controller.scrollTo(customEvent.detail.top);
+        return;
+      }
+      if (typeof customEvent.detail?.deltaY === "number") {
+        controller.nudge(customEvent.detail.deltaY);
+      }
+    };
+
+    window.addEventListener("ai-chat-smooth-scroll", onExternalSmoothScroll);
+    return () => {
+      window.removeEventListener("ai-chat-smooth-scroll", onExternalSmoothScroll);
+      controller.cancel();
+      chatScrollerRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (isModal && !isOpen) {
+      isChatHoveredRef.current = false;
+      chatScrollerRef.current?.cancel();
+      return;
+    }
+
+    const dialogEl = chatDialogRef.current;
+    if (!isModal || !isOpen || !dialogEl) return;
+
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey) {
+        return;
+      }
+
+      const isOverlayCovering = isExpandedOverlay || window.innerWidth < 1024;
+      const cardEl = chatCardRef.current;
+      const targetEl = e.target as HTMLElement | null;
+      const insideCard = Boolean(cardEl && targetEl && cardEl.contains(targetEl));
+
+      if (!insideCard) {
+        if (isOverlayCovering) {
+          e.preventDefault();
+        }
+        return;
+      }
+
+      if (!cardEl) return;
+
+      const absX = Math.abs(e.deltaX);
+      const absY = Math.abs(e.deltaY);
+      if (absX > absY) {
+        const horizEl = findHorizontalScrollTarget(targetEl, cardEl, e.deltaX);
+        if (horizEl) {
+          horizEl.scrollLeft += normalizeWheelDeltaY(
+            e.deltaX,
+            e.deltaMode,
+            cardEl.clientWidth,
+          );
+          e.preventDefault();
+          return;
+        }
+      }
+
+      e.preventDefault();
+      chatScrollerRef.current?.cancel();
+
+      const deltaY = normalizeWheelDeltaY(
+        e.deltaY,
+        e.deltaMode,
+        messagesContainerRef.current?.clientHeight || 500,
+      );
+      if (deltaY === 0) return;
+
+      routeVerticalWheelInsideChat(
+        targetEl,
+        cardEl,
+        messagesContainerRef.current,
+        deltaY,
+      );
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      const isOverlayCovering = isExpandedOverlay || window.innerWidth < 1024;
+      if (!isOverlayCovering) return;
+
+      const cardEl = chatCardRef.current;
+      const targetEl = e.target as HTMLElement | null;
+      if (!cardEl || !targetEl || !cardEl.contains(targetEl)) {
+        e.preventDefault();
+        return;
+      }
+
+      if (!hasAnyOverflowingScroller(targetEl, cardEl)) {
+        e.preventDefault();
+      }
+    };
+
+    dialogEl.addEventListener("wheel", onWheel, { passive: false });
+    dialogEl.addEventListener("touchmove", onTouchMove, { passive: false });
+    return () => {
+      dialogEl.removeEventListener("wheel", onWheel);
+      dialogEl.removeEventListener("touchmove", onTouchMove);
+    };
+  }, [isModal, isOpen, isExpandedOverlay]);
+  const initialSessionRef = useRef<{ id: string; wasRestored: boolean } | null>(
+    null,
+  );
+  if (initialSessionRef.current === null) {
+    initialSessionRef.current = getOrCreateStoredSessionId();
+  }
+  const conversationIdRef = useRef<string>(initialSessionRef.current.id);
+  const hydratedSessionRef = useRef(false);
+  const [isHydratingSession, setIsHydratingSession] = useState<boolean>(
+    initialSessionRef.current.wasRestored,
+  );
+
+  // Restore saved session turns (including rich components/actions & Mermaid markdown) using only the persisted session ID
+  useEffect(() => {
+    if (!initialSessionRef.current?.wasRestored || hydratedSessionRef.current) {
+      setIsHydratingSession(false);
+      return;
+    }
+    let active = true;
+    const controller = new AbortController();
+
+    (async () => {
+      try {
+        const res = await fetch(
+          `/api/chat?conversationId=${encodeURIComponent(conversationIdRef.current)}`,
+          {
+            signal: controller.signal,
+            credentials: "same-origin",
+            cache: "no-store",
+          },
+        );
+        if (!res.ok || !active) return;
+        hydratedSessionRef.current = true;
+        const data = (await res.json()) as {
+          messages?: Array<{
+            id?: string;
+            role?: string;
+            text?: string;
+            sources?: string[];
+            actions?: ContactAssistantAction[];
+            retryQuery?: string;
+            timestamp?: string;
+          }>;
+        };
+        if (
+          !active ||
+          !Array.isArray(data.messages) ||
+          data.messages.length === 0
+        ) {
+          return;
+        }
+        const restored: ChatMessage[] = data.messages
+          .filter(
+            (
+              m,
+            ): m is {
+              id?: string;
+              role: "user" | "model";
+              text: string;
+              sources?: string[];
+              actions?: ContactAssistantAction[];
+              retryQuery?: string;
+              timestamp?: string;
+            } =>
+              Boolean(m) &&
+              (m.role === "user" || m.role === "model") &&
+              typeof m.text === "string" &&
+              m.text.trim().length > 0,
+          )
+          .map((m, idx) => ({
+            id: `restored-${idx}-${m.id || conversationIdRef.current.slice(0, 8)}`,
+            role: m.role === "user" ? "user" : "assistant",
+            content: m.text,
+            ...(m.role === "model"
+              ? {
+                  sources:
+                    Array.isArray(m.sources) && m.sources.length > 0
+                      ? m.sources
+                      : ["altaj-virani-resume"],
+                }
+              : {}),
+            ...(Array.isArray(m.actions) && m.actions.length > 0
+              ? { actions: m.actions }
+              : {}),
+            ...(typeof m.retryQuery === "string" && m.retryQuery.trim()
+              ? { retryQuery: m.retryQuery }
+              : {}),
+            timestamp: m.timestamp || "Previous session",
+          }));
+
+        if (restored.length > 0 && active) {
+          setMessages((prev) => {
+            if (prev.some((m) => m.id.startsWith("restored-"))) {
+              return prev;
+            }
+            const welcomeMsg = prev[0];
+            const liveAfterMount = prev.slice(1);
+            return welcomeMsg
+              ? [welcomeMsg, ...restored, ...liveAfterMount]
+              : [...restored, ...liveAfterMount];
+          });
+        }
+      } catch {
+        // Silent fallback to clean welcome view
+      } finally {
+        if (active && !controller.signal.aborted) {
+          setIsHydratingSession(false);
+        }
+      }
+    })();
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isModal || !isOpen || !onCloseModal || isVerificationPending) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onCloseModal();
+      if (e.key === "Escape" && !e.defaultPrevented) onCloseModal();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isModal, onCloseModal, isVerificationPending]);
+  }, [isModal, isOpen, onCloseModal, isVerificationPending]);
 
-  const isFirstRender = useRef(true);
   useEffect(() => {
-    if (isFirstRender.current) {
-      isFirstRender.current = false;
+    const addedMessages = messages.length > prevMessageCountRef.current;
+    const startedLoading = isLoading && !prevLoadingRef.current;
+    prevMessageCountRef.current = messages.length;
+    prevLoadingRef.current = isLoading;
+
+    if ((!addedMessages && !startedLoading) || (isModal && !isOpen)) {
       return;
     }
-    messagesEndRef.current?.scrollIntoView({
-      behavior: "smooth",
-      block: "nearest",
+
+    const container = messagesContainerRef.current;
+    if (!container) return;
+    requestAnimationFrame(() => {
+      container.scrollTo({
+        top: container.scrollHeight,
+        behavior: addedMessages && prevMessageCountRef.current <= 2 ? "auto" : "smooth",
+      });
     });
-  }, [messages, isLoading]);
+  }, [messages.length, isLoading, isModal, isOpen]);
+
+  const handleSendMessageRef = useRef<(textToSend?: string) => Promise<void>>(
+    async () => {},
+  );
 
   useEffect(() => {
-    if (initialQuery && initialQuery.trim()) {
-      handleSendMessage(initialQuery);
+    if ((!isModal || isOpen) && initialQuery && initialQuery.trim()) {
+      void handleSendMessageRef.current(initialQuery);
     }
-  }, [initialQuery]);
+  }, [initialQuery, isModal, isOpen]);
 
   const executeChatFetch = async (
     query: string,
@@ -128,7 +691,7 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
     overrideToken?: string,
   ): Promise<void> => {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 12000);
+    const timeoutId = setTimeout(() => controller.abort(), 18000);
     let handedOffToVerification = false;
 
     try {
@@ -137,13 +700,13 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
 
       const res = await fetch("/api/chat", {
         method: "POST",
+        credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         signal: controller.signal,
         body: JSON.stringify({
           message: query,
           history: historyPayload,
           conversationId: conversationIdRef.current,
-          ...(uiContext ? { uiContext } : {}),
           ...(turnstileToken ? { turnstileToken } : {}),
         }),
       });
@@ -153,8 +716,7 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
       }
 
       if (!res.ok) {
-        let errMessage =
-          "The chat service is momentarily unreachable. Please check your connection and try again, or reach out directly via the Contact section below.";
+        let errMessage = "";
         let verificationRequired = false;
         try {
           const errData = await res.json();
@@ -187,8 +749,10 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
                   id: `assistant-${Date.now()}`,
                   role: "assistant",
                   content:
-                    "Quick human verification was cancelled. Send your question again whenever you're ready.",
+                    "Quick human verification didn't complete yet. Tap **Retry** below to verify and send your question, or contact Altaj directly right here.",
                   sources: ["altaj-virani-resume"],
+                  actions: buildFallbackContactActions(),
+                  retryQuery: query,
                   timestamp: new Date().toLocaleTimeString([], {
                     hour: "2-digit",
                     minute: "2-digit",
@@ -200,7 +764,31 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
           return;
         }
 
-        throw new Error(errMessage);
+        const friendlyStatusMsg =
+          res.status === 429
+            ? errMessage ||
+              "The AI Twin is experiencing high traffic right now. Please wait a moment and tap Retry, or reach Altaj directly below."
+            : res.status >= 500
+              ? "The AI Twin service is momentarily unavailable. Tap Retry in a moment, or reach Altaj directly right here:"
+              : errMessage ||
+                "Unable to process this request right now. Tap Retry below or contact Altaj directly right here.";
+
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `assistant-${Date.now()}`,
+            role: "assistant",
+            content: friendlyStatusMsg,
+            sources: ["altaj-virani-resume"],
+            actions: buildFallbackContactActions(),
+            retryQuery: query,
+            timestamp: new Date().toLocaleTimeString([], {
+              hour: "2-digit",
+              minute: "2-digit",
+            }),
+          },
+        ]);
+        return;
       }
 
       onHumanVerified?.();
@@ -215,9 +803,12 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
         role: "assistant",
         content:
           data.answer ||
-          "The AI Twin is momentarily unavailable. Please reach out directly via the Contact section below.",
+          "The AI Twin is momentarily unavailable. You can retry below or reach Altaj directly via these options.",
         sources: data.sources || ["altaj-virani-resume"],
         ...(actions.length > 0 ? { actions } : {}),
+        ...(typeof data.retryQuery === "string" && data.retryQuery.trim()
+          ? { retryQuery: data.retryQuery }
+          : {}),
         timestamp: new Date().toLocaleTimeString([], {
           hour: "2-digit",
           minute: "2-digit",
@@ -225,22 +816,18 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
       };
 
       setMessages((prev) => [...prev, assistantMessage]);
-
-      if (actions.length > 0 && onSyncContactAction) {
-        actions.forEach((action) =>
-          onSyncContactAction(action, { focusSection: false }),
-        );
-      }
     } catch (err: unknown) {
-      const errorMessage =
-        err instanceof Error
-          ? err.message
-          : "The chat service is momentarily unreachable. Please check your connection and try again, or reach out directly via the Contact section below.";
+      const isTimeout = err instanceof Error && err.name === "AbortError";
+      const errorMessage = isTimeout
+        ? "The AI Twin is taking longer than expected due to high demand. Tap **Retry** below, or connect directly with Altaj right here:"
+        : "The AI Twin couldn't reach the server right now. Check your connection and tap **Retry**, or connect directly with Altaj right here:";
       const assistantMessage: ChatMessage = {
         id: `assistant-${Date.now()}`,
         role: "assistant",
         content: errorMessage,
         sources: ["altaj-virani-resume"],
+        actions: buildFallbackContactActions(),
+        retryQuery: query,
         timestamp: new Date().toLocaleTimeString([], {
           hour: "2-digit",
           minute: "2-digit",
@@ -254,52 +841,72 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
       }
     }
   };
+  const executeChatFetchRef = useRef(executeChatFetch);
+  executeChatFetchRef.current = executeChatFetch;
 
-  const handleSendMessage = async (textToSend?: string) => {
-    const query = (textToSend || input).trim();
-    if (!query || isLoading) return;
+  const handleSendMessage = useCallback(
+    async (textToSend?: string) => {
+      const query = (textToSend || "").trim();
+      if (!query || isLoadingRef.current) return;
 
-    onClearChannelError?.();
+      onClearChannelError?.();
 
-    const userMessage: ChatMessage = {
-      id: `user-${Date.now()}`,
-      role: "user",
-      content: query,
-      timestamp: new Date().toLocaleTimeString([], {
-        hour: "2-digit",
-        minute: "2-digit",
-      }),
-    };
+      const userMessage: ChatMessage = {
+        id: `user-${Date.now()}`,
+        role: "user",
+        content: query,
+        timestamp: new Date().toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
+      };
 
-    const historyPayload: Array<{ role: "user" | "model"; text: string }> =
-      messages.slice(-4).map((m) => ({
-        role: m.role === "user" ? "user" : "model",
-        text: m.content,
-      }));
+      const historyPayload: Array<{ role: "user" | "model"; text: string }> =
+        messagesRef.current.slice(-4).map((m) => ({
+          role: m.role === "user" ? "user" : "model",
+          text: m.content,
+        }));
 
-    setMessages((prev) => [...prev, userMessage]);
-    setInput("");
-    setIsLoading(true);
+      setMessages((prev) => [...prev, userMessage]);
+      setIsLoading(true);
 
-    await executeChatFetch(query, historyPayload);
-  };
+      await executeChatFetchRef.current(query, historyPayload);
+    },
+    [onClearChannelError],
+  );
+  handleSendMessageRef.current = handleSendMessage;
 
-  const handleCopy = async (id: string, text: string) => {
+  const handleCopy = useCallback(async (id: string, text: string) => {
     await copyTextToClipboard(text);
     setCopiedId(id);
     setTimeout(() => setCopiedId(null), 2000);
-  };
+  }, []);
+
+  const handleActionDraftChange = useCallback(
+    (actionId: string, patch: ActionDraftPatch) => {
+      void fetch("/api/chat", {
+        method: "PATCH",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          conversationId: conversationIdRef.current,
+          actionId,
+          patch,
+        }),
+      }).catch(() => {
+        // Best-effort draft sync
+      });
+    },
+    [],
+  );
 
   const handleClear = () => {
-    conversationIdRef.current =
-      typeof crypto !== "undefined" && "randomUUID" in crypto
-        ? crypto.randomUUID()
-        : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    conversationIdRef.current = rotateStoredSessionId();
     setMessages([
       {
         id: "welcome-reset",
         role: "assistant",
-        content: `Conversation reset. Ask any question about Altaj Virani's enterprise AI engineering, MCP toolkits, projects, awards, or Azure cloud systems.`,
+        content: `Conversation reset. Ask any question about Altaj Virani's enterprise AI engineering, MCP toolkits, projects, awards, or Azure cloud systems — or ask me to help you email, WhatsApp, or call Altaj right here.`,
         sources: ["altaj-virani-resume"],
         timestamp: new Date().toLocaleTimeString([], {
           hour: "2-digit",
@@ -308,6 +915,23 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
       },
     ]);
   };
+
+  const handleRetryQuery = useCallback(
+    async (retryText: string, failedMsgId: string) => {
+      if (isLoadingRef.current || !retryText.trim()) return;
+      onClearChannelError?.();
+      const filtered = messagesRef.current.filter((m) => m.id !== failedMsgId);
+      setMessages(filtered);
+      const historyPayload: Array<{ role: "user" | "model"; text: string }> =
+        filtered.slice(-4).map((m) => ({
+          role: m.role === "user" ? "user" : "model",
+          text: m.content,
+        }));
+      setIsLoading(true);
+      await executeChatFetchRef.current(retryText, historyPayload);
+    },
+    [onClearChannelError],
+  );
 
   const containerContent = (
     <div className="flex flex-col h-full skeuo-card rounded-2xl overflow-hidden border-2 border-white shadow-[0_24px_60px_rgba(24,24,27,0.28)]">
@@ -348,12 +972,35 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
           >
             <RefreshCw className="w-3.5 h-3.5" />
           </button>
+          {isModal && (
+            <button
+              type="button"
+              onClick={() => setIsExpandedOverlay((prev) => !prev)}
+              className="hidden lg:flex min-w-[38px] min-h-[38px] items-center justify-center skeuo-btn-ivory rounded-xl text-[#52525B] hover:text-[#2563EB] transition-colors cursor-pointer"
+              title={
+                isExpandedOverlay
+                  ? "Dock to side panel"
+                  : "Expand to centered overlay"
+              }
+              aria-label={
+                isExpandedOverlay
+                  ? "Dock chat to side panel"
+                  : "Expand chat to centered overlay"
+              }
+            >
+              {isExpandedOverlay ? (
+                <Minimize2 className="w-3.5 h-3.5" />
+              ) : (
+                <Maximize2 className="w-3.5 h-3.5" />
+              )}
+            </button>
+          )}
           {isModal && onCloseModal && (
             <button
               type="button"
               onClick={onCloseModal}
               className="min-w-[38px] min-h-[38px] flex items-center justify-center skeuo-btn-ivory rounded-xl text-[#52525B] hover:text-[#DC2626] transition-colors cursor-pointer"
-              aria-label="Close chat modal"
+              aria-label="Close chat panel"
             >
               <X className="w-4 h-4" />
             </button>
@@ -381,92 +1028,69 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
       </div>
 
       {/* Message List */}
-      <div className="flex-1 overflow-y-auto p-3.5 sm:p-5 space-y-4 bg-[#F7F3EA] paper-grain">
-        {messages.map((msg) => {
-          const isUser = msg.role === "user";
-          return (
-            <div
-              key={msg.id}
-              className={`flex items-start gap-2.5 sm:gap-3 ${isUser ? "flex-row-reverse" : ""}`}
-            >
-              <div
-                className={`w-7 h-7 rounded-lg shrink-0 flex items-center justify-center text-xs ${
-                  isUser
-                    ? "skeuo-btn-tangerine text-white"
-                    : "skeuo-btn-cobalt text-white"
-                }`}
-              >
-                {isUser ? (
-                  <User className="w-3.5 h-3.5" />
-                ) : (
-                  <Bot className="w-3.5 h-3.5" />
-                )}
-              </div>
-
-              <div
-                className={`max-w-[85%] sm:max-w-[78%] rounded-xl p-3.5 sm:p-4 text-xs sm:text-sm leading-relaxed ${
-                  isUser
-                    ? "bg-gradient-to-b from-[#EFF6FF] to-[#DBEAFE] text-[#1E3A8A] border border-[#93C5FD] shadow-sm"
-                    : "skeuo-card text-[#27272A]"
-                }`}
-              >
-                {isUser ? (
-                  <div className="whitespace-pre-wrap">{msg.content}</div>
-                ) : (
-                  <>
-                    <MarkdownRenderer content={msg.content} />
-                    {msg.actions && msg.actions.length > 0 && (
-                      <ChatActionTray
-                        actions={msg.actions}
-                        onSyncToForm={onSyncContactAction}
-                        onLaunchChannel={onLaunchChannel}
-                        resolvingChannel={resolvingChannel}
-                      />
-                    )}
-                  </>
-                )}
-
-                {!isUser && (
-                  <div className="mt-3 pt-2.5 border-t border-[#E5DFD5] flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-[#52525B]">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <FileText className="w-3 h-3 text-[#2563EB] shrink-0" />
-                      <span>Sources:</span>
-                      {msg.sources?.map((s, idx) => (
-                        <span
-                          key={idx}
-                          className="text-[#2563EB] font-semibold underline underline-offset-2"
-                        >
-                          {s}
-                        </span>
-                      ))}
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => handleCopy(msg.id, msg.content)}
-                      className="inline-flex items-center gap-1 text-[#52525B] hover:text-[#18181B] transition-colors cursor-pointer"
-                      title="Copy response"
-                    >
-                      {copiedId === msg.id ? (
-                        <>
-                          <Check className="w-3 h-3 text-[#16A34A]" />
-                          <span className="text-[#16A34A] font-semibold">
-                            Copied
-                          </span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="w-3 h-3" />
-                          <span>Copy</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
-                )}
-              </div>
+      <div
+        ref={messagesContainerRef}
+        data-chat-scroll="true"
+        tabIndex={-1}
+        onKeyDown={(e) => {
+          const target = e.target as HTMLElement | null;
+          if (
+            target &&
+            (target.tagName === "INPUT" ||
+              target.tagName === "TEXTAREA" ||
+              target.isContentEditable)
+          ) {
+            return;
+          }
+          const container = messagesContainerRef.current;
+          if (!container) return;
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            e.preventDefault();
+            e.stopPropagation();
+            const step = e.repeat ? 52 : 115;
+            chatScrollerRef.current?.nudge(e.key === "ArrowDown" ? step : -step);
+          } else if (e.key === "PageDown" || e.key === "PageUp") {
+            e.preventDefault();
+            e.stopPropagation();
+            const pageStep = Math.round(container.clientHeight * 0.8);
+            chatScrollerRef.current?.nudge(
+              e.key === "PageDown" ? pageStep : -pageStep,
+            );
+          } else if (e.key === "Home") {
+            e.preventDefault();
+            e.stopPropagation();
+            chatScrollerRef.current?.scrollTo(0);
+          } else if (e.key === "End") {
+            e.preventDefault();
+            e.stopPropagation();
+            chatScrollerRef.current?.scrollTo(
+              Math.max(0, container.scrollHeight - container.clientHeight),
+            );
+          }
+        }}
+        className="flex-1 overflow-y-auto overscroll-contain touch-pan-y [overflow-anchor:none] p-3.5 sm:p-5 space-y-4 bg-[#F7F3EA] paper-grain focus:outline-none"
+      >
+        {isHydratingSession && (
+          <div className="flex items-center justify-center">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/85 border border-[#DCD5C9] text-[11px] font-mono text-[#52525B] shadow-2xs">
+              <TactileSpinner size="sm" />
+              <span>Restoring saved session…</span>
             </div>
-          );
-        })}
+          </div>
+        )}
+        {messages.map((msg) => (
+          <ChatMessageRow
+            key={msg.id}
+            msg={msg}
+            isLoading={isLoading}
+            isCopied={copiedId === msg.id}
+            resolvingChannel={resolvingChannel}
+            onLaunchChannel={onLaunchChannel}
+            onActionDraftChange={handleActionDraftChange}
+            onRetryQuery={handleRetryQuery}
+            onCopy={handleCopy}
+          />
+        ))}
 
         {isLoading && (
           <div className="flex items-start gap-2.5 sm:gap-3">
@@ -497,8 +1121,6 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
             </div>
           </div>
         )}
-
-        <div ref={messagesEndRef} />
       </div>
 
       {channelError && (
@@ -523,59 +1145,71 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
         </div>
       )}
 
-      {/* Input Bar */}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          handleSendMessage();
-        }}
-        className="p-3 bg-[#FAF8F3] border-t border-[#DCD5C9] flex items-center gap-2"
-      >
-        <input
-          ref={inputRef}
-          type="text"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder="Ask about Altaj's experience, agentic AI, MCP, awards..."
-          disabled={isLoading}
-          className="flex-1 min-w-0 skeuo-well rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-[#18181B] placeholder-[#71717A] focus:outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20 transition-all"
-        />
-        <button
-          type="submit"
-          disabled={isLoading || !input.trim()}
-          className="min-h-[42px] px-4 py-2.5 rounded-xl skeuo-btn-cobalt skeuo-sheen font-mono font-bold text-xs flex items-center gap-1.5 transition-all disabled:opacity-45 cursor-pointer shrink-0"
-        >
-          <span>Ask</span>
-          <Send className="w-3.5 h-3.5" />
-        </button>
-      </form>
+      {/* Input Bar (isolated state so typing never re-renders chat messages) */}
+      <ChatInputBar
+        initialValue={initialQuery}
+        isLoading={isLoading}
+        onSubmitQuery={handleSendMessage}
+      />
     </div>
   );
 
   if (isModal) {
     return (
-      <motion.div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Altaj AI Twin Assistant"
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        transition={{ duration: 0.18 }}
-        className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#18181B]/45 backdrop-blur-sm"
-        onClick={onCloseModal}
-      >
-        <motion.div
-          initial={{ opacity: 0, scale: 0.96, y: 12 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.96, y: 8 }}
-          transition={{ type: "spring", stiffness: 380, damping: 28 }}
-          className="relative w-full max-w-4xl h-[86vh] sm:h-[85vh]"
-          onClick={(e) => e.stopPropagation()}
-        >
-          {containerContent}
-        </motion.div>
-      </motion.div>
+      <AnimatePresence>
+        {isOpen && (
+          <motion.div
+            ref={chatDialogRef}
+            key="ai-twin-chat-panel"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Altaj AI Twin Assistant"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            className={
+              isExpandedOverlay
+                ? "fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#18181B]/45 backdrop-blur-sm"
+                : "fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#18181B]/45 backdrop-blur-sm lg:inset-auto lg:top-20 lg:right-5 lg:bottom-5 lg:w-[460px] xl:w-[500px] lg:p-0 lg:bg-transparent lg:backdrop-blur-none lg:block"
+            }
+            onClick={() => {
+              if (
+                isExpandedOverlay ||
+                (typeof window !== "undefined" && window.innerWidth < 1024)
+              ) {
+                onCloseModal?.();
+              }
+            }}
+          >
+            <motion.div
+              ref={chatCardRef}
+              data-chat-panel="true"
+              data-chat-overlay={isExpandedOverlay ? "true" : "false"}
+              initial={{ opacity: 0, scale: 0.96, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 8 }}
+              transition={{ type: "spring", stiffness: 380, damping: 28 }}
+              className={
+                isExpandedOverlay
+                  ? "relative w-full max-w-4xl h-[86vh] sm:h-[85vh]"
+                  : "relative w-full max-w-2xl h-[86vh] sm:h-[85vh] lg:max-w-none lg:h-full"
+              }
+              onMouseEnter={(e) => {
+                isChatHoveredRef.current = true;
+                e.currentTarget.dataset.chatHovered = "true";
+              }}
+              onMouseLeave={(e) => {
+                isChatHoveredRef.current = false;
+                e.currentTarget.dataset.chatHovered = "false";
+              }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              {containerContent}
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     );
   }
 

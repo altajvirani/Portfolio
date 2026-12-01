@@ -87,10 +87,16 @@ export const Footer: React.FC<FooterProps> = () => {
               whileHover={{ y: -2 }}
               whileTap={{ scale: 0.96 }}
               onClick={scrollToTop}
+              aria-label="Scroll back to top (Shortcut: T or Home)"
+              aria-keyshortcuts="T Home"
+              title="Back to top (T / Home)"
               className="min-h-[40px] px-3.5 py-2 text-xs font-mono font-bold skeuo-btn-ivory rounded-xl inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <span>Top</span>
               <ArrowUp className="w-3.5 h-3.5 text-[#2563EB]" />
+              <span>Top</span>
+              <kbd className="hidden sm:inline-block px-1.5 py-0.5 rounded keycap-badge text-[10px] font-bold text-[#52525B]">
+                T
+              </kbd>
             </motion.button>
           </div>
         </div>

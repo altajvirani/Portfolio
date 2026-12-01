@@ -646,4 +646,199 @@ export function normalizeChatMarkdown(raw: string): string {
   return out.join("\n");
 }
 
+export interface SmoothScrollTarget {
+  getScrollTop: () => number;
+  getMaxScrollTop: () => number;
+  setScrollTop: (nextTop: number) => void;
+  /** Exponential settle rate in 1/s (higher = snappier settle). Defaults to 14. */
+  speed?: number;
+  requestFrame?: (cb: (timestamp: number) => void) => number;
+  cancelFrame?: (id: number) => void;
+  now?: () => number;
+  prefersReducedMotion?: () => boolean;
+}
+
+export interface SmoothScrollController {
+  nudge: (deltaY: number) => void;
+  scrollTo: (top: number) => void;
+  cancel: () => void;
+  isActive: () => boolean;
+}
+
+function clampScrollOffset(value: number, maxTop: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.max(0, Math.min(Math.max(0, maxTop), value));
+}
+
+/**
+ * Shared frame-rate-independent exponential target-chasing rAF scroller.
+ * Eliminates stepped "stepper-motor" key-repeat jumps across window and
+ * scrollable chat containers while remaining cancellable on user input.
+ */
+export function createSmoothScrollController(
+  target: SmoothScrollTarget,
+): SmoothScrollController {
+  const speed = target.speed ?? 14;
+  const requestFrame =
+    target.requestFrame ??
+    ((cb: (timestamp: number) => void) => window.requestAnimationFrame(cb));
+  const cancelFrame =
+    target.cancelFrame ??
+    ((id: number) => {
+      window.cancelAnimationFrame(id);
+    });
+  const getNow =
+    target.now ??
+    (() => (typeof performance !== "undefined" ? performance.now() : 0));
+  const isReducedMotion =
+    target.prefersReducedMotion ??
+    (() =>
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+
+  let rafId: number | null = null;
+  let targetTop = 0;
+  let virtualTop = 0;
+  let lastWrittenTop: number | null = null;
+  let lastTimestamp = 0;
+
+  const cancel = () => {
+    if (rafId !== null) {
+      cancelFrame(rafId);
+      rafId = null;
+    }
+    lastTimestamp = 0;
+    lastWrittenTop = null;
+  };
+
+  const tick = (timestamp: number) => {
+    rafId = null;
+    const observed = target.getScrollTop();
+    if (lastWrittenTop !== null && Math.abs(observed - lastWrittenTop) > 16) {
+      // External scroll intervention (scrollbar drag, wheel, or anchor jump).
+      cancel();
+      return;
+    }
+
+    const maxTop = Math.max(0, target.getMaxScrollTop());
+    targetTop = clampScrollOffset(targetTop, maxTop);
+
+    const rawDt =
+      lastTimestamp > 0 && timestamp >= lastTimestamp
+        ? (timestamp - lastTimestamp) / 1000
+        : 1 / 60;
+    const dt = Math.max(1 / 240, Math.min(0.05, rawDt));
+    lastTimestamp = timestamp;
+
+    const diff = targetTop - virtualTop;
+    if (Math.abs(diff) <= 0.5) {
+      lastWrittenTop = targetTop;
+      target.setScrollTop(targetTop);
+      cancel();
+      return;
+    }
+
+    const alpha = 1 - Math.exp(-speed * dt);
+    virtualTop += diff * alpha;
+    lastWrittenTop = virtualTop;
+    target.setScrollTop(virtualTop);
+    rafId = requestFrame(tick);
+  };
+
+  const scheduleTo = (computeDestination: (base: number, maxTop: number) => number) => {
+    const current = target.getScrollTop();
+    const maxTop = Math.max(0, target.getMaxScrollTop());
+
+    if (isReducedMotion()) {
+      cancel();
+      const next = clampScrollOffset(computeDestination(current, maxTop), maxTop);
+      target.setScrollTop(next);
+      return;
+    }
+
+    const base = rafId !== null ? targetTop : current;
+    const nextTarget = clampScrollOffset(computeDestination(base, maxTop), maxTop);
+
+    if (rafId === null) {
+      virtualTop = current;
+      lastWrittenTop = current;
+      lastTimestamp = getNow();
+    }
+
+    targetTop = nextTarget;
+    if (Math.abs(targetTop - virtualTop) <= 0.5) {
+      lastWrittenTop = targetTop;
+      target.setScrollTop(targetTop);
+      cancel();
+      return;
+    }
+
+    if (rafId === null) {
+      rafId = requestFrame(tick);
+    }
+  };
+
+  return {
+    nudge: (deltaY: number) => {
+      if (!Number.isFinite(deltaY) || deltaY === 0) return;
+      scheduleTo((base) => base + deltaY);
+    },
+    scrollTo: (top: number) => {
+      scheduleTo(() => top);
+    },
+    cancel,
+    isActive: () => rafId !== null,
+  };
+}
+
+export function createWindowSmoothScroller(speed = 14): SmoothScrollController {
+  return createSmoothScrollController({
+    speed,
+    getScrollTop: () =>
+      typeof window !== "undefined" ? window.scrollY || window.pageYOffset || 0 : 0,
+    getMaxScrollTop: () =>
+      typeof document !== "undefined" && typeof window !== "undefined"
+        ? Math.max(0, document.documentElement.scrollHeight - window.innerHeight)
+        : 0,
+    setScrollTop: (nextTop) => {
+      if (typeof window !== "undefined") {
+        window.scrollTo({ top: nextTop, behavior: "instant" });
+      }
+    },
+  });
+}
+
+export function createElementSmoothScroller(
+  getElement: () => HTMLElement | null,
+  speed = 15,
+): SmoothScrollController {
+  return createSmoothScrollController({
+    speed,
+    getScrollTop: () => getElement()?.scrollTop ?? 0,
+    getMaxScrollTop: () => {
+      const el = getElement();
+      return el ? Math.max(0, el.scrollHeight - el.clientHeight) : 0;
+    },
+    setScrollTop: (nextTop) => {
+      const el = getElement();
+      if (el) {
+        el.scrollTop = nextTop;
+      }
+    },
+  });
+}
+
+export function normalizeWheelDeltaY(
+  deltaY: number,
+  deltaMode: number,
+  pageHeight = 600,
+): number {
+  if (!Number.isFinite(deltaY)) return 0;
+  if (deltaMode === 1) return deltaY * 28;
+  if (deltaMode === 2) return deltaY * Math.max(200, pageHeight * 0.85);
+  return deltaY;
+}
+
+
 

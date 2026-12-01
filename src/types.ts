@@ -104,5 +104,6 @@ export interface ChatMessage {
   content: string;
   sources?: string[];
   actions?: ContactAssistantAction[];
+  retryQuery?: string;
   timestamp: string;
 }

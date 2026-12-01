@@ -358,7 +358,7 @@ function SvgCanvas({
 
 /* ---------- Main Component ---------- */
 
-export const MermaidDiagram: React.FC<MermaidDiagramProps> = ({ code }) => {
+export const MermaidDiagram: React.FC<MermaidDiagramProps> = React.memo(({ code }) => {
   const reactId = useId();
   const safeBaseId = `mermaid_${reactId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const renderCountRef = useRef(0);
@@ -700,4 +700,4 @@ export const MermaidDiagram: React.FC<MermaidDiagramProps> = ({ code }) => {
         )}
     </>
   );
-};
+});

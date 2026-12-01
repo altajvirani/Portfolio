@@ -12,10 +12,14 @@ export interface ApiResponse {
 }
 
 function getRequestUrl(request: ApiRequest) {
-  const protocol = typeof request.headers["x-forwarded-proto"] === "string"
-    ? request.headers["x-forwarded-proto"]
-    : "https";
-  const host = typeof request.headers.host === "string" ? request.headers.host : "localhost";
+  const forwardedProto = typeof request.headers["x-forwarded-proto"] === "string"
+    ? request.headers["x-forwarded-proto"].split(",")[0].trim()
+    : "";
+  const protocol = forwardedProto || "https";
+  const forwardedHost = typeof request.headers["x-forwarded-host"] === "string"
+    ? request.headers["x-forwarded-host"].split(",")[0].trim()
+    : "";
+  const host = forwardedHost || (typeof request.headers.host === "string" ? request.headers.host : "localhost");
   return `${protocol}://${host}${request.url || "/"}`;
 }
 

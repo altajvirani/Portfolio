@@ -249,12 +249,17 @@ export function isSameOriginBrowserRequest(request: Request): boolean {
     return allowed.has(origin.replace(/\/$/, ""));
   }
   const referer = request.headers.get("referer");
-  if (!referer) return false;
-  try {
-    return allowed.has(new URL(referer).origin);
-  } catch {
-    return false;
+  if (referer) {
+    try {
+      return allowed.has(new URL(referer).origin);
+    } catch {
+      return false;
+    }
   }
+  // Same-origin browser GET requests do not send Origin and may omit Referer
+  // under privacy policies, while modern browsers attach Sec-Fetch-Site.
+  const secFetchSite = request.headers.get("sec-fetch-site")?.trim().toLowerCase();
+  return secFetchSite === "same-origin";
 }
 
 export function extractTurnstileToken(

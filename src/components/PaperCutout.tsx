@@ -56,6 +56,18 @@ export const PaperCutout: React.FC<PaperCutoutProps> = ({
       whileDrag={{ scale: 1.08, rotate: 0, zIndex: 40 }}
       transition={{ type: "spring", stiffness: 360, damping: 22 }}
       onClick={onClick}
+      role={onClick ? "button" : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onKeyDown={
+        onClick
+          ? (e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onClick();
+              }
+            }
+          : undefined
+      }
       className={`relative select-none rounded-2xl paper-cutout px-3.5 py-2.5 ${TONE_CLASSES[tone]} ${
         draggable ? "cursor-grab active:cursor-grabbing" : onClick ? "cursor-pointer" : ""
       } ${className}`}

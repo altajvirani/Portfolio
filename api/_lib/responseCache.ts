@@ -1,5 +1,7 @@
 import {
-  formatWhatsAppMessage,
+  createEmailComposerAction,
+  createPhoneCallAction,
+  createWhatsAppComposerAction,
   type ContactAssistantAction,
 } from "../../src/shared/contactChannels.ts";
 
@@ -267,15 +269,13 @@ class ResponseCacheManager {
 
     // 8. Contact Information
     const contactResponse: CachedRAGResponse = {
-      answer: `You can connect with Altaj Virani directly through the following official channels:
+      answer: `You can connect with Altaj Virani directly through these channels — or draft and launch a message right here inside chat:
 
 - **Email:** [altajatwork@gmail.com](mailto:altajatwork@gmail.com)
-- **Phone:** +91-730-393-4303
+- **WhatsApp & Direct Voice Line:** Tap the protected launch cards below
 - **LinkedIn:** [linkedin.com/in/altajvirani](https://www.linkedin.com/in/altajvirani/)
 - **GitHub:** [github.com/altajvirani](https://github.com/altajvirani)
-- **Location:** Mumbai, India
-
-You can also use the **Send an Inquiry** module in this portfolio to open a pre-filled email directly in Gmail, Outlook, Yahoo, or your default mail client!`,
+- **Location:** Mumbai, India`,
       sources: ["altaj-virani-resume"],
       chunks: [
         {
@@ -285,25 +285,15 @@ You can also use the **Send an Inquiry** module in this portfolio to open a pre-
         },
       ],
       actions: [
-        {
+        createEmailComposerAction({
+          id: "cached-email",
+          templateId: "intro",
+        }),
+        createWhatsAppComposerAction({
           id: "cached-whatsapp",
-          type: "whatsapp-message",
-          label: "Send via WhatsApp",
-          draft: {
-            name: "",
-            message:
-              "Quick hello after checking out your portfolio — are you open for a brief chat?",
-          },
-          formattedText: formatWhatsAppMessage({
-            message:
-              "Quick hello after checking out your portfolio — are you open for a brief chat?",
-          }),
-        },
-        {
-          id: "cached-call",
-          type: "phone-call",
-          label: "Call Direct Voice Line",
-        },
+          templateId: "intro",
+        }),
+        createPhoneCallAction("cached-call"),
       ],
       timestamp: Date.now(),
       ttlMs: Infinity,

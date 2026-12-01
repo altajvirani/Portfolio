@@ -77,6 +77,17 @@ export const Header: React.FC<HeaderProps> = ({ onOpenShortcuts }) => {
     };
   }, []);
 
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setMobileMenuOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onEsc);
+    return () => window.removeEventListener("keydown", onEsc);
+  }, [mobileMenuOpen]);
+
   const scrollTo = (id: string) => {
     setMobileMenuOpen(false);
     const element = document.getElementById(id);
@@ -112,6 +123,31 @@ export const Header: React.FC<HeaderProps> = ({ onOpenShortcuts }) => {
         {/* Desktop Navigation inside recessed hardware tray */}
         <nav
           aria-label="Primary navigation"
+          onKeyDown={(e) => {
+            if (
+              e.key !== "ArrowRight" &&
+              e.key !== "ArrowLeft" &&
+              e.key !== "Home" &&
+              e.key !== "End"
+            ) {
+              return;
+            }
+            const items = Array.from(
+              e.currentTarget.querySelectorAll<HTMLButtonElement>("button"),
+            );
+            const idx = items.indexOf(document.activeElement as HTMLButtonElement);
+            if (idx === -1) return;
+            e.preventDefault();
+            const next =
+              e.key === "Home"
+                ? 0
+                : e.key === "End"
+                  ? items.length - 1
+                  : e.key === "ArrowRight"
+                    ? (idx + 1) % items.length
+                    : (idx - 1 + items.length) % items.length;
+            items[next]?.focus();
+          }}
           className="hidden md:flex items-center gap-1.5 p-1 rounded-2xl skeuo-well"
         >
           {NAV_LINKS.map((link) => {

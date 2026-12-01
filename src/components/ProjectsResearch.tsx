@@ -164,6 +164,19 @@ const ProjectCarousel: React.FC<ProjectCarouselProps> = ({
 
   return (
     <div
+      tabIndex={0}
+      aria-label={`${project.title} slide viewer`}
+      onKeyDown={(e) => {
+        if (e.key === "ArrowLeft") {
+          e.preventDefault();
+          e.stopPropagation();
+          setSlideIdx((prev) => (prev - 1 + totalSlides) % totalSlides);
+        } else if (e.key === "ArrowRight") {
+          e.preventDefault();
+          e.stopPropagation();
+          setSlideIdx((prev) => (prev + 1) % totalSlides);
+        }
+      }}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
       className="p-1.5 rounded-xl bg-white paper-cutout-sm w-full min-w-0 relative"
@@ -346,6 +359,16 @@ const ExpandedProjectDetail: React.FC<ExpandedProjectDetailProps> = ({
       el.scrollIntoView({ behavior: "smooth", block: "nearest" });
     }
   }, [project.id]);
+
+  useEffect(() => {
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented) {
+        onCollapse();
+      }
+    };
+    window.addEventListener("keydown", onEsc);
+    return () => window.removeEventListener("keydown", onEsc);
+  }, [onCollapse]);
 
   return (
     <motion.article

@@ -1,4 +1,8 @@
-import { normalizeConversationId } from "./chatMemory.ts";
+import {
+  getChatMemory,
+  normalizeConversationId,
+  patchChatActionState,
+} from "./chatMemory.ts";
 import { processAgentQuery } from "./groundingEngine.ts";
 import { createHash } from "node:crypto";
 import { checkChatRateLimit } from "./chatRateLimit.ts";
@@ -80,7 +84,13 @@ function jsonResponse(body: unknown, status = 200, extraHeaders?: Record<string,
 }
 
 export async function handleChatRequest(request: Request) {
-  if (request.method !== "POST") return jsonResponse({ error: "Method not allowed." }, 405);
+  if (
+    request.method !== "POST" &&
+    request.method !== "GET" &&
+    request.method !== "PATCH"
+  ) {
+    return jsonResponse({ error: "Method not allowed." }, 405);
+  }
 
   const threat = evaluateThreatSignatures(request);
   if (threat.blocked) {
@@ -88,6 +98,67 @@ export async function handleChatRequest(request: Request) {
   }
   if (!isSameOriginBrowserRequest(request)) {
     return jsonResponse({ error: "Chat requests must originate from this portfolio." }, 403);
+  }
+
+  if (request.method === "GET") {
+    const requestedId =
+      new URL(request.url).searchParams.get("conversationId")?.trim() || "";
+    if (!/^[a-zA-Z0-9_-]{8,128}$/.test(requestedId)) {
+      return jsonResponse({ conversationId: "", messages: [] });
+    }
+    try {
+      const memory = await getChatMemory(requestedId);
+      return jsonResponse({
+        conversationId: requestedId,
+        messages: memory.recentMessages,
+      });
+    } catch {
+      return jsonResponse({ conversationId: requestedId, messages: [] });
+    }
+  }
+
+  if (request.method === "PATCH") {
+    let patchBody: {
+      conversationId?: unknown;
+      actionId?: unknown;
+      patch?: {
+        client?: unknown;
+        draft?: unknown;
+        formattedText?: unknown;
+        needsCompletion?: unknown;
+      };
+    };
+    try {
+      patchBody = (await request.json()) as typeof patchBody;
+    } catch {
+      return jsonResponse({ error: "Request body must be valid JSON." }, 400);
+    }
+
+    const requestedId =
+      typeof patchBody.conversationId === "string"
+        ? patchBody.conversationId.trim()
+        : "";
+    const actionId =
+      typeof patchBody.actionId === "string" ? patchBody.actionId.trim() : "";
+    if (
+      !/^[a-zA-Z0-9_-]{8,128}$/.test(requestedId) ||
+      !actionId ||
+      !patchBody.patch ||
+      typeof patchBody.patch !== "object"
+    ) {
+      return jsonResponse({ updated: false }, 400);
+    }
+
+    try {
+      const updated = await patchChatActionState(
+        requestedId,
+        actionId,
+        patchBody.patch,
+      );
+      return jsonResponse({ updated });
+    } catch {
+      return jsonResponse({ updated: false }, 500);
+    }
   }
   let payload: {
     message?: unknown;

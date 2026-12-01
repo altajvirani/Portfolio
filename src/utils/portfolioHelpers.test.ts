@@ -11,6 +11,8 @@ import {
   computeScrollEdgeFades,
   computeTooltipPosition,
   normalizeChatMarkdown,
+  createSmoothScrollController,
+  normalizeWheelDeltaY,
 } from "./portfolioHelpers";
 import { WORK_EXPERIENCE, ORGANIZATION_PROFILES } from "../data/portfolioData";
 import {
@@ -25,14 +27,22 @@ import {
   issueHumanSessionCookie,
 } from "../../api/_lib/botProtection";
 import {
+  CONTACT_MESSAGE_TEMPLATES,
   DEFAULT_RECIPIENT_EMAIL,
+  EMAIL_PRESETS,
+  WHATSAPP_PRESETS,
   appendWhatsAppMessageParam,
   buildEmailClientUrls,
+  createEmailComposerAction,
   executeContactToolCall,
   formatWhatsAppMessage,
   validateEmailInquiry,
   validateWhatsAppInquiry,
 } from "../shared/contactChannels";
+import {
+  SERVICE_UNAVAILABLE_RESPONSE,
+} from "../../api/_lib/groundingEngine";
+import { appendChatTurn } from "../../api/_lib/chatMemory";
 
 test("computeActiveSections highlights section containing focal line", () => {
   const active = computeActiveSections(
@@ -478,9 +488,11 @@ test("signed human verification cookie unifies Turnstile across chat and direct 
   const prevPhone = process.env.CONTACT_PHONE;
   const prevWaUrl = process.env.CONTACT_WHATSAPP_URL;
   const prevAppUrl = process.env.APP_URL;
+  const prevMemoryMode = process.env.CHAT_MEMORY_MODE;
   try {
     process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY = "test-secret-key";
     process.env.CONTACT_PHONE = "+15550102030";
+    process.env.CHAT_MEMORY_MODE = "memory";
     delete process.env.CONTACT_WHATSAPP_URL;
     delete process.env.APP_URL;
 
@@ -603,5 +615,291 @@ test("signed human verification cookie unifies Turnstile across chat and direct 
     } else {
       process.env.APP_URL = prevAppUrl;
     }
+    if (prevMemoryMode === undefined) {
+      delete process.env.CHAT_MEMORY_MODE;
+    } else {
+      process.env.CHAT_MEMORY_MODE = prevMemoryMode;
+    }
   }
+});
+
+test("unified email/WhatsApp templates, open_contact_composer, and AI fallback actions stay self-contained", () => {
+  assert.equal(EMAIL_PRESETS.length, CONTACT_MESSAGE_TEMPLATES.length);
+  assert.equal(WHATSAPP_PRESETS.length, CONTACT_MESSAGE_TEMPLATES.length);
+  assert.equal(EMAIL_PRESETS[0].id, WHATSAPP_PRESETS[0].id);
+  assert.ok(EMAIL_PRESETS[0].subject.length > 0);
+  assert.equal(
+    EMAIL_PRESETS[0].buildMessage("Taylor"),
+    WHATSAPP_PRESETS[0].buildMessage("Taylor"),
+  );
+
+  const inChatEmail = executeContactToolCall("open_contact_composer", {
+    channel: "email",
+    templateId: "collaboration",
+    client: "outlook",
+  });
+  assert.equal(inChatEmail.ok, true);
+  assert.equal(inChatEmail.action?.type, "email-inquiry");
+  if (inChatEmail.action?.type === "email-inquiry") {
+    assert.equal(inChatEmail.action.client, "outlook");
+    assert.equal(inChatEmail.action.needsCompletion, true);
+    assert.ok(inChatEmail.action.draft.subject.includes("Collaboration"));
+    assert.ok(inChatEmail.action.draft.message.length > 10);
+  }
+
+  const inChatWa = executeContactToolCall("open_contact_composer", {
+    channel: "whatsapp",
+    templateId: "hiring",
+    name: "Taylor",
+  });
+  assert.equal(inChatWa.ok, true);
+  assert.equal(inChatWa.action?.type, "whatsapp-message");
+  if (inChatWa.action?.type === "whatsapp-message") {
+    assert.ok(inChatWa.action.formattedText.includes("Taylor"));
+    assert.ok(inChatWa.action.formattedText.includes("Role / Opportunity"));
+  }
+
+  assert.ok(Array.isArray(SERVICE_UNAVAILABLE_RESPONSE.actions));
+  const fallbackTypes = SERVICE_UNAVAILABLE_RESPONSE.actions!.map((a) => a.type);
+  assert.ok(fallbackTypes.includes("email-inquiry"));
+  assert.ok(fallbackTypes.includes("whatsapp-message"));
+  assert.ok(fallbackTypes.includes("phone-call"));
+});
+
+test("GET and PATCH /api/chat reload messages, Mermaid markdown, and interactive component drafts by session ID", async () => {
+  const prevSecret = process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY;
+  const prevAppUrl = process.env.APP_URL;
+  const prevMemoryMode = process.env.CHAT_MEMORY_MODE;
+  const prevGemini = process.env.GEMINI_API_KEY;
+  try {
+    delete process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY;
+    delete process.env.APP_URL;
+    process.env.CHAT_MEMORY_MODE = "memory";
+
+    const sessionId = "sess_reload_test_123456";
+    const postRes = await handleChatRequest(
+      new Request("https://portfolio.example/api/chat", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Origin: "https://portfolio.example",
+        },
+        body: JSON.stringify({
+          message: "Who is Altaj Virani?",
+          conversationId: sessionId,
+        }),
+      }),
+    );
+    assert.equal(postRes.status, 200);
+
+    // Offline fallback response should also persist fallback contact action components
+    delete process.env.GEMINI_API_KEY;
+    const offlineRes = await handleChatRequest(
+      new Request("https://portfolio.example/api/chat", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Origin: "https://portfolio.example",
+        },
+        body: JSON.stringify({
+          message: "Tell me about Altaj and Azure MCP offline fallback test",
+          conversationId: sessionId,
+        }),
+      }),
+    );
+    assert.equal(offlineRes.status, 200);
+
+    // Persist a Mermaid diagram + structured email composer component cleanly
+    await appendChatTurn(
+      sessionId,
+      { role: "user", text: "Show MCP flow and prepare email" },
+      {
+        role: "model",
+        text: "Here is the architecture:\n\n```mermaid\nflowchart LR\n  A[\"Agent\"] --> B[\"MCP\"]\n```",
+        sources: ["altaj-virani-resume"],
+        actions: [
+          createEmailComposerAction({
+            id: "action-email-1",
+            client: "gmail",
+            name: "Jordan",
+            email: "jordan@example.com",
+            subject: "Architecture Review",
+            message: "Let's connect on Azure MCP.",
+          }),
+        ],
+      },
+    );
+
+    // Update interactive component draft via PATCH /api/chat
+    const patchRes = await handleChatRequest(
+      new Request("https://portfolio.example/api/chat", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Origin: "https://portfolio.example",
+        },
+        body: JSON.stringify({
+          conversationId: sessionId,
+          actionId: "action-email-1",
+          patch: {
+            client: "outlook",
+            draft: { subject: "Updated Outlook Subject" },
+          },
+        }),
+      }),
+    );
+    assert.equal(patchRes.status, 200);
+    const patchBody = (await patchRes.json()) as { updated?: boolean };
+    assert.equal(patchBody.updated, true);
+
+    // Real browser GET sends Referer or Sec-Fetch-Site without an Origin header
+    const getRes = await handleChatRequest(
+      new Request(
+        `https://portfolio.example/api/chat?conversationId=${encodeURIComponent(sessionId)}`,
+        {
+          method: "GET",
+          headers: {
+            "Sec-Fetch-Site": "same-origin",
+          },
+        },
+      ),
+    );
+    assert.equal(getRes.status, 200);
+    const body = (await getRes.json()) as {
+      conversationId?: string;
+      messages?: Array<{
+        role?: string;
+        text?: string;
+        sources?: string[];
+        actions?: Array<{
+          type?: string;
+          id?: string;
+          client?: string;
+          draft?: { subject?: string };
+        }>;
+      }>;
+    };
+    assert.equal(body.conversationId, sessionId);
+    assert.ok(Array.isArray(body.messages) && body.messages.length >= 6);
+    assert.equal(body.messages[0].role, "user");
+    assert.equal(body.messages[0].text, "Who is Altaj Virani?");
+
+    // Offline fallback message retained its contact action tray
+    const offlineModelMsg = body.messages[3];
+    assert.equal(offlineModelMsg.role, "model");
+    assert.ok(
+      Array.isArray(offlineModelMsg.actions) && offlineModelMsg.actions.length >= 3,
+    );
+
+    // Mermaid diagram + patched interactive card state restored from session ID alone
+    const mermaidAndActionMsg = body.messages[5];
+    assert.ok(mermaidAndActionMsg.text?.includes("```mermaid"));
+    assert.equal(mermaidAndActionMsg.actions?.[0]?.client, "outlook");
+    assert.equal(
+      mermaidAndActionMsg.actions?.[0]?.draft?.subject,
+      "Updated Outlook Subject",
+    );
+  } finally {
+    if (prevSecret === undefined) {
+      delete process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY;
+    } else {
+      process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY = prevSecret;
+    }
+    if (prevAppUrl === undefined) {
+      delete process.env.APP_URL;
+    } else {
+      process.env.APP_URL = prevAppUrl;
+    }
+    if (prevMemoryMode === undefined) {
+      delete process.env.CHAT_MEMORY_MODE;
+    } else {
+      process.env.CHAT_MEMORY_MODE = prevMemoryMode;
+    }
+    if (prevGemini !== undefined) {
+      process.env.GEMINI_API_KEY = prevGemini;
+    }
+  }
+});
+
+test("createSmoothScrollController interpolates smoothly, clamps bounds, and cancels on external intervention", () => {
+  let scrollTop = 0;
+  const maxTop = 500;
+  let nextFrameId = 1;
+  let clock = 1000;
+  const queue = new Map<number, (ts: number) => void>();
+
+  const controller = createSmoothScrollController({
+    speed: 14,
+    getScrollTop: () => scrollTop,
+    getMaxScrollTop: () => maxTop,
+    setScrollTop: (val) => {
+      scrollTop = val;
+    },
+    requestFrame: (cb) => {
+      const id = nextFrameId++;
+      queue.set(id, cb);
+      return id;
+    },
+    cancelFrame: (id) => {
+      queue.delete(id);
+    },
+    now: () => clock,
+    prefersReducedMotion: () => false,
+  });
+
+  controller.nudge(120);
+  controller.nudge(80); // accumulates target to 200 smoothly
+  assert.equal(controller.isActive(), true);
+
+  // Step 1 frame (16.6ms): moves smoothly partway toward 200 (not an instant 200px jump)
+  const firstEntry = queue.entries().next().value as [number, (ts: number) => void];
+  queue.delete(firstEntry[0]);
+  clock += 16.6;
+  firstEntry[1](clock);
+  assert.ok(scrollTop > 10 && scrollTop < 120);
+  assert.equal(controller.isActive(), true);
+
+  // Run remaining frames until settled
+  for (let i = 0; i < 120 && controller.isActive(); i++) {
+    const next = queue.entries().next().value as
+      | [number, (ts: number) => void]
+      | undefined;
+    if (!next) break;
+    queue.delete(next[0]);
+    clock += 16.6;
+    next[1](clock);
+  }
+  assert.equal(scrollTop, 200);
+  assert.equal(controller.isActive(), false);
+
+  // Overshoot clamping + external jump cancellation
+  controller.nudge(1000);
+  assert.equal(controller.isActive(), true);
+  scrollTop = 50; // simulate external scrollbar drag > 16px away
+  const interrupted = queue.entries().next().value as [number, (ts: number) => void];
+  queue.delete(interrupted[0]);
+  clock += 16.6;
+  interrupted[1](clock);
+  assert.equal(controller.isActive(), false);
+  assert.equal(scrollTop, 50);
+
+  // Reduced motion snaps directly within bounds
+  const reduced = createSmoothScrollController({
+    getScrollTop: () => scrollTop,
+    getMaxScrollTop: () => maxTop,
+    setScrollTop: (val) => {
+      scrollTop = val;
+    },
+    prefersReducedMotion: () => true,
+  });
+  reduced.nudge(900);
+  assert.equal(scrollTop, 500);
+  assert.equal(reduced.isActive(), false);
+});
+
+test("normalizeWheelDeltaY normalizes pixel, line, and page wheel modes", () => {
+  assert.equal(normalizeWheelDeltaY(42, 0, 800), 42);
+  assert.equal(normalizeWheelDeltaY(3, 1, 800), 84);
+  assert.equal(normalizeWheelDeltaY(-1, 2, 600), -510);
+  assert.equal(normalizeWheelDeltaY(Number.NaN, 0, 600), 0);
 });

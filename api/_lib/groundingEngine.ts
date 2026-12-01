@@ -10,8 +10,8 @@ import {
 import fs from "node:fs";
 import path from "node:path";
 import {
+  appendChatTurn,
   getChatMemory,
-  saveChatMemory,
   type ChatHistoryMessage,
 } from "./chatMemory.ts";
 import { responseCache } from "./responseCache.ts";
@@ -23,6 +23,9 @@ import {
 import {
   CONTACT_TOOL_SPECS,
   DEFAULT_RECIPIENT_EMAIL,
+  createEmailComposerAction,
+  createPhoneCallAction,
+  createWhatsAppComposerAction,
   executeContactToolCall,
   type ChatUiContext,
   type ContactAssistantAction,
@@ -118,14 +121,62 @@ export interface AgentResponse {
   sources: string[];
   chunks?: Array<{ id: string; title: string; source: string }>;
   actions?: ContactAssistantAction[];
+  retryQuery?: string;
 }
 
 // Backwards compatibility alias while transitioning away from RAG naming
 export type RAGResponse = AgentResponse;
 
+function formatServerTimestamp(): string {
+  return new Date().toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function buildPersistableTurn(
+  query: string,
+  response: AgentResponse,
+): [ChatHistoryMessage, ChatHistoryMessage] {
+  const now = formatServerTimestamp();
+  const baseId = Date.now();
+  return [
+    {
+      id: `user-${baseId}`,
+      role: "user",
+      text: query,
+      timestamp: now,
+    },
+    {
+      id: `assistant-${baseId}`,
+      role: "model",
+      text: response.answer,
+      ...(response.sources?.length ? { sources: response.sources } : {}),
+      ...(response.chunks?.length ? { chunks: response.chunks } : {}),
+      ...(response.actions?.length ? { actions: response.actions } : {}),
+      ...(response.retryQuery ? { retryQuery: response.retryQuery } : {}),
+      timestamp: now,
+    },
+  ];
+}
+
+function buildFallbackActions(): ContactAssistantAction[] {
+  return [
+    createEmailComposerAction({
+      id: `fallback-email-${Date.now()}`,
+      templateId: "intro",
+    }),
+    createWhatsAppComposerAction({
+      id: `fallback-wa-${Date.now()}`,
+      templateId: "intro",
+    }),
+    createPhoneCallAction(`fallback-call-${Date.now()}`),
+  ];
+}
+
 export const SERVICE_UNAVAILABLE_RESPONSE: AgentResponse = {
   answer:
-    "The AI Twin assistant is momentarily unavailable due to connectivity issues. You can explore Altaj's verified accomplishments across the portfolio sections above, review his full resume in the Assets section, or reach out directly via the Contact section below!",
+    "The AI Twin assistant is momentarily offline. You can retry your question in a moment, or reach Altaj directly right here using the Email, WhatsApp, or Phone options below.",
   sources: ["altaj-virani-resume"],
   chunks: [
     {
@@ -134,7 +185,26 @@ export const SERVICE_UNAVAILABLE_RESPONSE: AgentResponse = {
       source: "altaj-virani-resume",
     },
   ],
+  actions: buildFallbackActions(),
 };
+
+function buildBusyOrErrorResponse(err: unknown, retryQuery?: string): AgentResponse {
+  const msg = err instanceof Error ? err.message : String(err || "");
+  const isBusy =
+    /\b(429|resource_exhausted|quota|rate|timeout|exceeded|busy|overload|unavailable|503)\b/i.test(
+      msg,
+    );
+
+  return {
+    answer: isBusy
+      ? "The AI Twin is handling high demand right now and took longer than usual to respond. Please tap Retry in a moment — or connect directly with Altaj right here using the interactive Email, WhatsApp, or Phone cards below."
+      : SERVICE_UNAVAILABLE_RESPONSE.answer,
+    sources: ["altaj-virani-resume"],
+    chunks: SERVICE_UNAVAILABLE_RESPONSE.chunks,
+    actions: buildFallbackActions(),
+    ...(retryQuery ? { retryQuery } : {}),
+  };
+}
 
 function isInteractiveContactRequest(query: string): boolean {
   return /\b(send|draft|compose|write|prepare|help me|email|whatsapp|call|reach out|message|polish|improve)\b/i.test(
@@ -219,27 +289,15 @@ export async function processAgentQuery(
   if (!isFollowUpQuery && !hasLiveDraft && !isInteractiveContactRequest(query)) {
     const cached = responseCache.get(query);
     if (cached) {
-      if (conversationId) {
-        getChatMemory(conversationId)
-          .then((mem) => {
-            const nextRecent: ChatHistoryMessage[] = [
-              ...mem.recentMessages,
-              { role: "user" as const, text: query },
-              { role: "model" as const, text: cached.answer },
-            ].slice(-6);
-            saveChatMemory(conversationId, {
-              summary: mem.summary,
-              recentMessages: nextRecent,
-            });
-          })
-          .catch(() => {});
-      }
-      return {
+      const cachedResponse: AgentResponse = {
         answer: cached.answer,
         sources: cached.sources,
         chunks: cached.chunks,
         actions: cached.actions,
       };
+      const [userMsg, modelMsg] = buildPersistableTurn(query, cachedResponse);
+      await appendChatTurn(conversationId, userMsg, modelMsg);
+      return cachedResponse;
     }
   }
 
@@ -249,23 +307,8 @@ export async function processAgentQuery(
   if (classification.intent !== "IN_DOMAIN" && classification.staticResponse) {
     const staticResult = classification.staticResponse;
     responseCache.set(query, staticResult);
-
-    if (conversationId) {
-      getChatMemory(conversationId)
-        .then((mem) => {
-          const nextRecent: ChatHistoryMessage[] = [
-            ...mem.recentMessages,
-            { role: "user" as const, text: query },
-            { role: "model" as const, text: staticResult.answer },
-          ].slice(-6);
-          saveChatMemory(conversationId, {
-            summary: mem.summary,
-            recentMessages: nextRecent,
-          });
-        })
-        .catch(() => {});
-    }
-
+    const [userMsg, modelMsg] = buildPersistableTurn(query, staticResult);
+    await appendChatTurn(conversationId, userMsg, modelMsg);
     return staticResult;
   }
 
@@ -305,7 +348,7 @@ CRITICAL GROUNDING PRINCIPLES:
 5. Answer directly based on the context and conversation history.
 6. Format responses using clean GitHub-Flavored Markdown: separate paragraphs with blank lines, and use standard Markdown list syntax (\`- \` or \`1. \`) preceded by a blank line instead of inline Unicode \`•\` bullets.
 7. Only in rare cases where a visual diagram genuinely clarifies a multi-step architecture, workflow, or relationship better than prose or bullets, you may emit a compact fenced \`\`\`mermaid\`\`\` code block. Default to horizontal left-to-right flow (\`flowchart LR\`) so diagrams remain compact vertically and scroll cleanly horizontally inside the chat container (use vertical \`flowchart TD\` or \`sequenceDiagram\` only when the structure strictly demands it). Use quoted node labels like \`A["Label"]\`, keep labels concise without raw HTML tags, and strictly obey every grounding and confidentiality rule above—every node, edge, and metric must be backed solely by the verified resume, with zero invented components or confidential internals.
-8. Interactive Contacting Tools: When the visitor asks to email, message on WhatsApp, or call Altaj (or wants help writing/improving an inquiry or WhatsApp draft), use \`prepare_email_inquiry\`, \`prepare_whatsapp_message\`, or \`initiate_phone_call\`. Never fabricate visitor contact fields (ask concisely for missing email/name/message when needed, or incorporate Live Contact UI State if provided). When a WhatsApp or Phone Call tool succeeds, never print any phone number digits — tell the visitor to use the attached button below.
+8. Self-Contained Interactive Contacting Tools (Inside Chat): When the visitor asks to email, message on WhatsApp, or call Altaj—or wants help drafting/customizing a message—perform it right inside the chat without telling them to go fill out page forms. Use \`prepare_email_inquiry\` when the visitor gave their name, valid email, and message; use \`open_contact_composer\` to immediately render an interactive editable Email, WhatsApp, or Call card inside chat even if they haven't given every field yet (selecting a fitting \`templateId\`: \`hiring\`, \`collaboration\`, or \`intro\`); use \`prepare_whatsapp_message\` for bespoke WhatsApp messages; or use \`initiate_phone_call\` for direct calls. Never print personal phone digits—tell visitors to use the attached card below.
 
 === VERIFIED RESUME OF ALTAJ VIRANI ===
 ${groundedResume}
@@ -342,8 +385,8 @@ Please formulate a helpful, grounded response as Altaj Virani's AI Twin:`;
             },
           },
         }),
-        6500,
-        "Gemini API call exceeded 6.5s limit",
+        8500,
+        "Gemini API call exceeded 8.5s limit",
       );
 
       let answerText = firstResponse.text?.trim() || "";
@@ -377,7 +420,7 @@ Please formulate a helpful, grounded response as Altaj Virani's AI Twin:`;
           });
         }
 
-        const remainingMs = Math.max(2500, 9000 - (Date.now() - startedAt));
+        const remainingMs = Math.max(3000, 11500 - (Date.now() - startedAt));
         try {
           const contents: Content[] = [
             { role: "user", parts: [{ text: prompt }] },
@@ -449,34 +492,29 @@ Please formulate a helpful, grounded response as Altaj Virani's AI Twin:`;
         responseCache.set(query, agentResponse);
       }
 
-      if (conversationId) {
-        const nextRecent: ChatHistoryMessage[] = [
-          ...memory.recentMessages,
-          { role: "user" as const, text: query },
-          { role: "model" as const, text: answerText },
-        ].slice(-6);
-
-        saveChatMemory(conversationId, {
-          summary: memory.summary,
-          recentMessages: nextRecent,
-        }).catch((err) =>
-          console.warn("Background chat memory save failed:", err),
-        );
-      }
+      const [userMsg, modelMsg] = buildPersistableTurn(query, agentResponse);
+      await appendChatTurn(conversationId, userMsg, modelMsg);
 
       return agentResponse;
     } catch (err: unknown) {
       console.error("Gemini live call error:", err);
-      return SERVICE_UNAVAILABLE_RESPONSE;
+      const busyResponse = buildBusyOrErrorResponse(err, query);
+      const [userMsg, modelMsg] = buildPersistableTurn(query, busyResponse);
+      await appendChatTurn(conversationId, userMsg, modelMsg);
+      return busyResponse;
     }
   }
 
   // Offline development fallback
-  return {
+  const offlineResponse: AgentResponse = {
     answer:
-      "Hello! I am Altaj Virani's AI Twin. In local preview mode without a live GEMINI_API_KEY, I can confirm Altaj is a Software Engineer specializing in Azure AI, Model Context Protocol (MCP), and enterprise agent platforms. Explore the timeline and skills above!",
+      "Hello! I am Altaj Virani's AI Twin. In local preview mode without a live GEMINI_API_KEY, I can confirm Altaj is a Software Engineer specializing in Azure AI, Model Context Protocol (MCP), and enterprise agent platforms. Explore the timeline and skills above — or reach Altaj directly right here:",
     sources: ["altaj-virani-resume"],
+    actions: buildFallbackActions(),
   };
+  const [userMsg, modelMsg] = buildPersistableTurn(query, offlineResponse);
+  await appendChatTurn(conversationId, userMsg, modelMsg);
+  return offlineResponse;
 }
 
 // Backwards compatibility alias

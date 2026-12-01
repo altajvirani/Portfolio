@@ -10,6 +10,7 @@ import {
   ExternalLink,
   X,
   CornerDownLeft,
+  ArrowUp,
   Code2,
   Award,
   ShieldCheck,
@@ -66,7 +67,11 @@ export const ShortcutPalette: React.FC<ShortcutPaletteProps> = ({
   const [activeIndex, setActiveIndex] = useState(0);
   const [copiedEmail, setCopiedEmail] = useState(false);
   const [channelFeedback, setChannelFeedback] = useState<string | null>(null);
+  const [isSearchFocused, setIsSearchFocused] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const handleDirectChannel = async (channel: "call" | "whatsapp") => {
     if (!onLaunchChannel || resolvingChannel) return;
@@ -98,6 +103,18 @@ export const ShortcutPalette: React.FC<ShortcutPaletteProps> = ({
   const actions: ShortcutAction[] = useMemo(
     () => [
       // 1. Primary Actions
+      {
+        id: "focus-search",
+        label: "Search & Filter Shortcuts",
+        hint: "Focus the search bar to type & filter commands (Esc exits search)",
+        group: "Primary Actions",
+        shortcutKeys: ["/"],
+        icon: <Search className="w-4 h-4 text-[#2563EB]" />,
+        run: () => {
+          inputRef.current?.focus();
+          inputRef.current?.select();
+        },
+      },
       {
         id: "ask-twin",
         label: "Ask AI Twin (Resume Grounded Assistant)",
@@ -154,6 +171,20 @@ export const ShortcutPalette: React.FC<ShortcutPaletteProps> = ({
           <Copy className="w-4 h-4 text-[#7C3AED]" />
         ),
         run: () => void handleCopyEmail(),
+      },
+      {
+        id: "scroll-top",
+        label: "Back to Top",
+        hint: "Scroll smoothly back to the top Hero section",
+        group: "Primary Actions",
+        shortcutKeys: ["T"],
+        icon: <ArrowUp className="w-4 h-4 text-[#2563EB]" />,
+        run: () => {
+          onClose();
+          setTimeout(() => {
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          }, 60);
+        },
       },
 
       // 2. Featured Work & Intellectual Property
@@ -308,7 +339,7 @@ export const ShortcutPalette: React.FC<ShortcutPaletteProps> = ({
             : "Call Altaj Directly",
         hint: "Open your phone dialer for a direct voice call",
         group: "Direct Channels",
-        shortcutKeys: ["T"],
+        shortcutKeys: ["D"],
         icon:
           resolvingChannel === "call" ? (
             <Loader2 className="w-4 h-4 text-[#059669] animate-spin" />
@@ -337,7 +368,9 @@ export const ShortcutPalette: React.FC<ShortcutPaletteProps> = ({
       setQuery("");
       setActiveIndex(0);
       setChannelFeedback(null);
-      setTimeout(() => inputRef.current?.focus(), 40);
+      setIsSearchFocused(false);
+      // Do NOT auto-focus search input on open; focus dialog so letter shortcuts work immediately
+      setTimeout(() => dialogRef.current?.focus({ preventScroll: true }), 20);
     }
   }, [isOpen]);
 
@@ -347,28 +380,121 @@ export const ShortcutPalette: React.FC<ShortcutPaletteProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
+    const el = itemRefs.current[activeIndex];
+    el?.scrollIntoView({ block: "nearest", behavior: "auto" });
+  }, [activeIndex, isOpen, filtered.length]);
+
+  useEffect(() => {
+    if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
+      const searchIsActive = document.activeElement === inputRef.current;
+
       if (e.key === "Escape") {
         e.preventDefault();
+        if (searchIsActive) {
+          inputRef.current?.blur();
+          dialogRef.current?.focus({ preventScroll: true });
+          return;
+        }
         onClose();
-      } else if (e.key === "ArrowDown") {
-        e.preventDefault();
-        setActiveIndex((prev) =>
-          filtered.length ? (prev + 1) % filtered.length : 0,
+        return;
+      }
+
+      if (e.key === "Tab") {
+        const dialogEl = dialogRef.current;
+        if (!dialogEl) return;
+        const focusable = Array.from(
+          dialogEl.querySelectorAll<HTMLElement>(
+            'input:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+          ),
         );
+        if (focusable.length === 0) return;
+        const currentIdx = focusable.indexOf(
+          document.activeElement as HTMLElement,
+        );
+        e.preventDefault();
+        const nextIdx = e.shiftKey
+          ? currentIdx <= 0
+            ? focusable.length - 1
+            : currentIdx - 1
+          : currentIdx === -1 || currentIdx >= focusable.length - 1
+            ? 0
+            : currentIdx + 1;
+        focusable[nextIdx]?.focus();
+        return;
+      }
+
+      const moveSelection = (nextIndex: number) => {
+        if (!filtered.length) return;
+        const clamped =
+          ((nextIndex % filtered.length) + filtered.length) % filtered.length;
+        setActiveIndex(clamped);
+        if (
+          document.activeElement !== inputRef.current &&
+          document.activeElement !== dialogRef.current
+        ) {
+          itemRefs.current[clamped]?.focus();
+        }
+      };
+
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        moveSelection(activeIndex + 1);
       } else if (e.key === "ArrowUp") {
         e.preventDefault();
-        setActiveIndex((prev) =>
-          filtered.length ? (prev - 1 + filtered.length) % filtered.length : 0,
-        );
+        moveSelection(activeIndex - 1);
+      } else if (e.key === "PageDown") {
+        e.preventDefault();
+        moveSelection(Math.min(filtered.length - 1, activeIndex + 5));
+      } else if (e.key === "PageUp") {
+        e.preventDefault();
+        moveSelection(Math.max(0, activeIndex - 5));
+      } else if (e.key === "Home" && !searchIsActive) {
+        e.preventDefault();
+        moveSelection(0);
+      } else if (e.key === "End" && !searchIsActive) {
+        e.preventDefault();
+        moveSelection(Math.max(0, filtered.length - 1));
       } else if (e.key === "Enter" && filtered[activeIndex]) {
+        if (
+          document.activeElement instanceof HTMLButtonElement &&
+          document.activeElement !== closeBtnRef.current
+        ) {
+          return;
+        }
+        if (document.activeElement === closeBtnRef.current) return;
         e.preventDefault();
         filtered[activeIndex].run();
+      } else if (e.key === " " && !searchIsActive) {
+        if (document.activeElement instanceof HTMLButtonElement) {
+          return;
+        }
+        if (filtered[activeIndex]) {
+          e.preventDefault();
+          filtered[activeIndex].run();
+        }
+      } else if (!e.metaKey && !e.ctrlKey && (!searchIsActive || e.altKey)) {
+        if (e.key === "/") {
+          e.preventDefault();
+          inputRef.current?.focus();
+          return;
+        }
+        const matched = actions.find((item) =>
+          item.shortcutKeys.some(
+            (k) =>
+              (k !== "/" && e.code === `Key${k.toUpperCase()}`) ||
+              e.key.toUpperCase() === k.toUpperCase(),
+          ),
+        );
+        if (matched) {
+          e.preventDefault();
+          matched.run();
+        }
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isOpen, filtered, activeIndex, onClose]);
+  }, [isOpen, filtered, actions, activeIndex, onClose]);
 
   return (
     <AnimatePresence>
@@ -385,30 +511,47 @@ export const ShortcutPalette: React.FC<ShortcutPaletteProps> = ({
           className="fixed inset-0 z-50 flex items-start justify-center pt-16 sm:pt-24 px-3 sm:px-4 bg-[#18181B]/45 backdrop-blur-sm"
         >
           <motion.div
+            ref={dialogRef}
+            tabIndex={-1}
             initial={{ opacity: 0, scale: 0.96, y: -10 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: -8 }}
             transition={{ type: "spring", stiffness: 420, damping: 28 }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-xl rounded-2xl paper-cutout bg-[#FAF7F0] overflow-hidden shadow-[0_24px_60px_rgba(24,24,27,0.28)]"
+            className="w-full max-w-xl rounded-2xl paper-cutout bg-[#FAF7F0] overflow-hidden shadow-[0_24px_60px_rgba(24,24,27,0.28)] focus:outline-none"
           >
             {/* Header & Search Input */}
-            <div className="p-3.5 sm:p-4 bg-white border-b border-[#E5DFD5] flex items-center gap-3">
+            <div
+              className={`p-3.5 sm:p-4 border-b border-[#E5DFD5] flex items-center gap-3 transition-colors ${
+                isSearchFocused ? "bg-[#F8FAFF]" : "bg-white"
+              }`}
+            >
               <div className="p-2 rounded-xl skeuo-btn-cobalt text-white shrink-0">
                 <Command className="w-4 h-4" />
               </div>
               <div className="flex-1 flex items-center gap-2 min-w-0">
-                <Search className="w-4 h-4 text-[#71717A] shrink-0" />
+                <Search
+                  className={`w-4 h-4 shrink-0 ${
+                    isSearchFocused ? "text-[#2563EB]" : "text-[#71717A]"
+                  }`}
+                />
                 <input
                   ref={inputRef}
                   type="text"
                   value={query}
+                  onFocus={() => setIsSearchFocused(true)}
+                  onBlur={() => setIsSearchFocused(false)}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search actions, projects, resume, incidents, credentials..."
+                  placeholder="Click or press / to search actions, projects, credentials..."
+                  aria-label="Search shortcuts"
                   className="w-full bg-transparent text-xs sm:text-sm font-mono text-[#18181B] placeholder-[#71717A] focus:outline-none"
                 />
               </div>
+              <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md border border-[#E5DFD5] bg-[#FAF8F3] text-[10px] font-mono text-[#52525B] shrink-0">
+                {isSearchFocused ? "Esc to exit" : "Press /"}
+              </span>
               <button
+                ref={closeBtnRef}
                 type="button"
                 onClick={onClose}
                 aria-label="Close shortcuts palette"
@@ -438,8 +581,12 @@ export const ShortcutPalette: React.FC<ShortcutPaletteProps> = ({
                   return (
                     <button
                       key={item.id}
+                      ref={(el) => {
+                        itemRefs.current[idx] = el;
+                      }}
                       type="button"
                       onMouseEnter={() => setActiveIndex(idx)}
+                      onFocus={() => setActiveIndex(idx)}
                       onClick={item.run}
                       className={`w-full px-3.5 py-2.5 rounded-xl text-left flex items-center justify-between gap-3 transition-all cursor-pointer ${
                         isActive
@@ -468,6 +615,7 @@ export const ShortcutPalette: React.FC<ShortcutPaletteProps> = ({
                         {item.shortcutKeys.map((k) => (
                           <kbd
                             key={k}
+                            title={`Shortcut key: ${k}`}
                             className="px-2 py-0.5 rounded-md keycap-badge text-[10px] font-mono font-bold text-[#18181B]"
                           >
                             {k}
@@ -482,18 +630,36 @@ export const ShortcutPalette: React.FC<ShortcutPaletteProps> = ({
 
             {/* Footer Key Hints */}
             <div className="px-4 py-2.5 bg-[#EFEAE0] border-t border-[#DCD5C9] flex flex-wrap items-center justify-between gap-2 text-[10.5px] font-mono text-[#52525B]">
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-2.5">
                 <span className="inline-flex items-center gap-1">
                   <kbd className="px-1.5 py-0.5 rounded keycap-badge font-bold text-[#18181B]">
                     ↑↓
                   </kbd>
-                  <span>Navigate</span>
+                  <span>Scroll</span>
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <kbd className="px-1.5 py-0.5 rounded keycap-badge font-bold text-[#18181B]">
+                    Tab
+                  </kbd>
+                  <span>Cycle</span>
                 </span>
                 <span className="inline-flex items-center gap-1">
                   <kbd className="px-1.5 py-0.5 rounded keycap-badge font-bold text-[#18181B] inline-flex items-center">
                     <CornerDownLeft className="w-2.5 h-2.5" />
                   </kbd>
-                  <span>Open</span>
+                  <span>/ Space</span>
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <kbd className="px-1.5 py-0.5 rounded keycap-badge font-bold text-[#18181B]">
+                    /
+                  </kbd>
+                  <span>Search</span>
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <kbd className="px-1.5 py-0.5 rounded keycap-badge font-bold text-[#18181B]">
+                    Key
+                  </kbd>
+                  <span>Run</span>
                 </span>
                 <span className="inline-flex items-center gap-1">
                   <kbd className="px-1.5 py-0.5 rounded keycap-badge font-bold text-[#18181B]">

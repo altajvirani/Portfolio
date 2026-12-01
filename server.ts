@@ -37,9 +37,11 @@ async function startServer() {
   const adminRoute = async (req: express.Request, res: express.Response) => {
     try {
       const protocol = typeof req.headers['x-forwarded-proto'] === 'string'
-        ? req.headers['x-forwarded-proto']
+        ? req.headers['x-forwarded-proto'].split(',')[0].trim()
         : 'http';
-      const host = req.get('host') || `localhost:${port}`;
+      const host = (typeof req.headers['x-forwarded-host'] === 'string'
+        ? req.headers['x-forwarded-host'].split(',')[0].trim()
+        : '') || req.get('host') || `localhost:${port}`;
       const headers = new Headers();
       Object.entries(req.headers).forEach(([key, value]) => {
         if (typeof value === 'string') headers.set(key, value);
@@ -86,19 +88,25 @@ async function startServer() {
   ) => {
     try {
       const protocol = typeof req.headers['x-forwarded-proto'] === 'string'
-        ? req.headers['x-forwarded-proto']
+        ? req.headers['x-forwarded-proto'].split(',')[0].trim()
         : 'http';
-      const host = req.get('host') || `localhost:${port}`;
+      const host = (typeof req.headers['x-forwarded-host'] === 'string'
+        ? req.headers['x-forwarded-host'].split(',')[0].trim()
+        : '') || req.get('host') || `localhost:${port}`;
       const headers = new Headers();
       Object.entries(req.headers).forEach(([key, value]) => {
         if (typeof value === 'string') headers.set(key, value);
         if (Array.isArray(value)) headers.set(key, value.join(', '));
       });
+      const body =
+        req.method === 'GET' || req.method === 'HEAD'
+          ? undefined
+          : JSON.stringify(req.body ?? {});
       const result = await handler(
         new Request(`${protocol}://${host}${req.originalUrl}`, {
           method: req.method,
           headers,
-          body: JSON.stringify(req.body ?? {}),
+          body,
         }),
       );
       res.status(result.status);
@@ -115,8 +123,8 @@ async function startServer() {
     }
   };
 
-  // Grounded LLM Chatbot API Endpoint
-  app.post('/api/chat', (req, res) => bridgeWebHandler(req, res, handleChatRequest, {}));
+  // Grounded LLM Chatbot API Endpoint (GET restores persisted session messages, POST handles queries)
+  app.all('/api/chat', (req, res) => bridgeWebHandler(req, res, handleChatRequest, {}));
 
   // Contact Inquiry & Protected Direct Channel Endpoint
   app.post('/api/contact', (req, res) => bridgeWebHandler(req, res, handleContactRequest, { ok: false }));
