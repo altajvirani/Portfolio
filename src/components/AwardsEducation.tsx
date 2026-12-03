@@ -653,17 +653,21 @@ export const AwardsEducation: React.FC = () => {
                     </p>
                   </div>
 
-                  <div className="pt-3.5 border-t border-black/10 flex flex-wrap items-center justify-between gap-3 relative">
-                    <span className="text-xs font-mono text-[#3F3F46] flex items-center gap-1.5 min-w-0">
-                      <Building2 className="w-3.5 h-3.5 text-[#52525B] shrink-0" />
-                      <span className="truncate font-semibold">
-                        {award.organization} · {award.impactHighlight}
-                      </span>
-                    </span>
+                  <div className="pt-3.5 border-t border-black/10 flex items-center justify-between gap-3 relative">
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="text-[11px] font-mono text-[#52525B] flex items-center gap-1.5 font-medium">
+                        <Building2 className="w-3 h-3 text-[#71717A] shrink-0" />
+                        <span>{award.organization}</span>
+                      </div>
+                      <div className="text-xs font-mono font-semibold text-[#18181B] leading-snug">
+                        {award.impactHighlight}
+                      </div>
+                    </div>
 
                     {award.documentUrl ? (
                       <HoverPopup
                         align="right"
+                        className="shrink-0"
                         content={
                           <div className="space-y-1 text-xs font-mono">
                             <div className="font-bold text-[#18181B]">
@@ -690,6 +694,7 @@ export const AwardsEducation: React.FC = () => {
                     ) : (
                       <HoverPopup
                         align="right"
+                        className="ml-auto shrink-0"
                         content={
                           <div className="space-y-1 text-xs font-mono">
                             <div className={`font-bold ${styles.accentText}`}>

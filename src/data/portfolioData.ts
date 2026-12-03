@@ -305,6 +305,8 @@ export const AWARDS_DATA: AwardItem[] = [
     reason:
       "Recognized for consistent dedication, dependable support, and steady execution on team priorities.",
     impactHighlight: "Consistent Execution & Team Support",
+    documentUrl:
+      "https://drive.google.com/file/d/1WMk7V2mbGI74AZNZn8xqojxuSleQTN_A/view?usp=drive_link",
     accentColor: "cyan",
   },
   {
@@ -317,6 +319,8 @@ export const AWARDS_DATA: AwardItem[] = [
     reason:
       "Nominated for contributions to agentic operations tooling and resolving complex platform challenges.",
     impactHighlight: "Agentic Operations & Stakeholder Trust",
+    documentUrl:
+      "https://drive.google.com/file/d/1m4M4VoOUs_BizSTil0vJ-AnBmL4ECze9/view?usp=drive_link",
     accentColor: "amber",
   },
   {

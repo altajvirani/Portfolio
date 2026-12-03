@@ -2,7 +2,7 @@
 
 ### Software Engineer
 
-[altajatwork@gmail.com](mailto:altajatwork@gmail.com) | Mumbai, India | [LinkedIn](https://www.linkedin.com/in/altajvirani/) | [GitHub](https://github.com/altajvirani)
+[altajatwork@gmail.com](mailto:altajatwork@gmail.com) | [+917303934303](tel:+917303934303) | Mumbai, India | [LinkedIn](https://www.linkedin.com/in/altajvirani/) | [GitHub](https://github.com/altajvirani)
 
 ---
 
@@ -105,10 +105,10 @@
 
 ## AWARDS
 
-- **Coach Badge** — LTM | 11/2026  
+- [**Coach Badge**](https://drive.google.com/file/d/1WMk7V2mbGI74AZNZn8xqojxuSleQTN_A/view?usp=drive_link) — LTM | 11/2026  
   Recognized for consistent hard work, dedication, and dependable support across ongoing deliverables. Appreciated for contributing to a collaborative environment and maintaining steady execution on team priorities.
 
-- **Problem Solver Badge** — LTM | 09/2026  
+- [**Problem Solver Badge**](https://drive.google.com/file/d/1m4M4VoOUs_BizSTil0vJ-AnBmL4ECze9/view?usp=drive_link) — LTM | 09/2026  
   Nominated for contributions to Azure Networking's enterprise agentic AI operations platform and internal AI initiatives. Recognized for developing innovative solutions to critical technical challenges and earning stakeholder confidence through impactful delivery.
 
 - [**Hi-Five Spot Award**](https://drive.google.com/file/d/18K2sELoqpOP2vz0gN2iA98Z_g0hWm1qD/view?usp=drive_link) — LTM | 11/2025  

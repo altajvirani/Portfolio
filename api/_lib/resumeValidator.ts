@@ -348,7 +348,8 @@ CRITICAL VERBATIM FIDELITY RULES:
      - Publications: [Automatic Question Answer Generation using T5 and NLP](https://drive.google.com/file/d/1lef8moQmUvzgtEttF1r9qbtEL74lxP0r/view?usp=sharing)
      - Copyrights: [AutoQA AI](https://drive.google.com/file/d/1ae07j8Z6j2pZGD-Qdy74iskDIWAOfpcJ/view)
      - Awards:
-       - [Problem Solver Badge](https://drive.google.com/file/d/1SmEQ89JTK2ZwbgRrws7M5DjOILytTOun/view?usp=sharing)
+       - [Coach Badge](https://drive.google.com/file/d/1WMk7V2mbGI74AZNZn8xqojxuSleQTN_A/view?usp=drive_link)
+       - [Problem Solver Badge](https://drive.google.com/file/d/1m4M4VoOUs_BizSTil0vJ-AnBmL4ECze9/view?usp=drive_link)
        - [Hi-Five Spot Award (Nov 2025)](https://drive.google.com/file/d/18K2sELoqpOP2vz0gN2iA98Z_g0hWm1qD/view?usp=drive_link)
        - [Super Crew Spot Award (Aug 2025)](https://drive.google.com/file/d/1vt7842TyYoa6MsA7CXNONp2AQxTDPuyT/view?usp=drive_link)
        - [Hi-Five Spot Award (Jul 2025)](https://drive.google.com/file/d/1lLLw5HtWZtIoV_LdTjDxVahClUSr6iLq/view?usp=drive_link)
