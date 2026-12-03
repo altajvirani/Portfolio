@@ -62,7 +62,7 @@ const CodeBlock: React.FC<{
           )}
         </button>
       </div>
-      <pre className="p-3 overflow-x-auto leading-relaxed">
+      <pre className="p-3 overflow-x-auto custom-scrollbar leading-relaxed">
         <code>{codeString}</code>
       </pre>
     </div>
@@ -156,7 +156,7 @@ const MARKDOWN_COMPONENTS: Components = {
       return <CodeBlock codeString={codeString} language={language} />;
     }
     return (
-      <pre className="p-3 overflow-x-auto bg-[#1E1E2E] text-[#E2E8F0] rounded-xl my-2 text-xs font-mono">
+      <pre className="p-3 overflow-x-auto custom-scrollbar bg-[#1E1E2E] text-[#E2E8F0] rounded-xl my-2 text-xs font-mono">
         {children}
       </pre>
     );
@@ -170,7 +170,7 @@ const MARKDOWN_COMPONENTS: Components = {
     </code>
   ),
   table: ({ node, ...props }) => (
-    <div className="my-2.5 overflow-x-auto rounded-xl border border-[#DCD5C9] bg-white/70 shadow-sm">
+    <div className="my-2.5 overflow-x-auto custom-scrollbar rounded-xl border border-[#DCD5C9] bg-white/70 shadow-sm">
       <table className="min-w-full divide-y divide-[#DCD5C9] text-xs font-mono" {...props} />
     </div>
   ),

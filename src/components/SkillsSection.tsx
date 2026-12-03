@@ -524,7 +524,7 @@ export const SkillsSection: React.FC<SkillsSectionProps> = ({
               </span>
               <div
                 data-skill-links-scroll="true"
-                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-1.5 max-h-[240px] overflow-y-auto pr-0.5"
+                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-1.5 max-h-[240px] overflow-y-auto no-scrollbar pr-0.5"
               >
                 {selectedNode.connections.map((connId) => {
                   const connNode = TECH_NODES.find((n) => n.id === connId);

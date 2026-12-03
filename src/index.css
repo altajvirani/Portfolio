@@ -483,13 +483,38 @@
   }
 }
 
-/* Hide scrollbars cleanly for mobile horizontal snap tracks */
+/* Hide scrollbars cleanly for mobile horizontal snap tracks & directories */
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+/* Custom Sleek Tactile Scrollbar for Chat, Palettes & Code Wells */
+.custom-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(113, 113, 122, 0.34) transparent;
+}
+.custom-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(113, 113, 122, 0.28);
+  border-radius: 9999px;
+  border: 1px solid transparent;
+  background-clip: content-box;
+  transition: background-color 0.15s ease;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(37, 99, 235, 0.5);
+  border: 1px solid transparent;
+  background-clip: content-box;
 }
 
 /* Horizontal scroll tracks that never trap or hijack vertical page scroll */
@@ -548,6 +573,61 @@
     #000000 0%,
     #000000 18%,
     rgba(0, 0, 0, 0.55) 52%,
+    transparent 100%
+  );
+}
+
+/* Vertical Progressive Feathered Glassmorphism Edge Vignettes */
+.scroll-blur-top {
+  --scroll-blur-rgb: 247, 244, 238;
+  background: linear-gradient(
+    180deg,
+    rgba(var(--scroll-blur-rgb), 0.98) 0%,
+    rgba(var(--scroll-blur-rgb), 0.72) 32%,
+    rgba(var(--scroll-blur-rgb), 0.24) 68%,
+    rgba(var(--scroll-blur-rgb), 0) 100%
+  );
+  backdrop-filter: blur(2.5px);
+  -webkit-backdrop-filter: blur(2.5px);
+  mask-image: linear-gradient(
+    180deg,
+    #000000 0%,
+    #000000 22%,
+    rgba(0, 0, 0, 0.55) 58%,
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    180deg,
+    #000000 0%,
+    #000000 22%,
+    rgba(0, 0, 0, 0.55) 58%,
+    transparent 100%
+  );
+}
+
+.scroll-blur-bottom {
+  --scroll-blur-rgb: 247, 244, 238;
+  background: linear-gradient(
+    0deg,
+    rgba(var(--scroll-blur-rgb), 0.98) 0%,
+    rgba(var(--scroll-blur-rgb), 0.72) 32%,
+    rgba(var(--scroll-blur-rgb), 0.24) 68%,
+    rgba(var(--scroll-blur-rgb), 0) 100%
+  );
+  backdrop-filter: blur(2.5px);
+  -webkit-backdrop-filter: blur(2.5px);
+  mask-image: linear-gradient(
+    0deg,
+    #000000 0%,
+    #000000 22%,
+    rgba(0, 0, 0, 0.55) 58%,
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    0deg,
+    #000000 0%,
+    #000000 22%,
+    rgba(0, 0, 0, 0.55) 58%,
     transparent 100%
   );
 }

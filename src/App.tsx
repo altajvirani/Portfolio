@@ -21,23 +21,28 @@ import { LegalPage } from "./components/LegalPage.tsx";
 import { type DirectChannel } from "./shared/contactChannels.ts";
 import {
   createWindowSmoothScroller,
+  scrollToSectionById,
   type SmoothScrollController,
 } from "./utils/portfolioHelpers.ts";
 
 function shouldRouteScrollToChat(target: HTMLElement | null): boolean {
   if (typeof document === "undefined") return false;
-  const chatPanel = document.querySelector<HTMLElement>('[data-chat-panel="true"]');
+  const chatPanel = document.querySelector<HTMLElement>(
+    '[data-chat-panel="true"]',
+  );
   if (!chatPanel) return false;
   if (chatPanel.dataset.chatOverlay === "true") return true;
   if (typeof window !== "undefined" && window.innerWidth < 1024) return true;
   if (target && chatPanel.contains(target)) return true;
   return (
-    chatPanel.dataset.chatHovered === "true" ||
-    chatPanel.matches(":hover")
+    chatPanel.dataset.chatHovered === "true" || chatPanel.matches(":hover")
   );
 }
 
-function dispatchChatSmoothScroll(detail: { deltaY?: number; top?: number }): void {
+function dispatchChatSmoothScroll(detail: {
+  deltaY?: number;
+  top?: number;
+}): void {
   window.dispatchEvent(new CustomEvent("ai-chat-smooth-scroll", { detail }));
 }
 
@@ -75,7 +80,9 @@ export default function App() {
   const [turnstileToken, setTurnstileToken] = useState("");
   const latestTokenRef = useRef("");
   const interactiveRequiredRef = useRef(false);
-  const turnstileStatusRef = useRef<"loading" | "verified" | "error">("loading");
+  const turnstileStatusRef = useRef<"loading" | "verified" | "error">(
+    "loading",
+  );
   const humanVerifiedRef = useRef(false);
   const [turnstileResetTrigger, setTurnstileResetTrigger] = useState(0);
   const [resolvingChannel, setResolvingChannel] =
@@ -226,10 +233,7 @@ export default function App() {
   const handleSelectSkillFromSection = useCallback((skillId: string) => {
     setSkillFilter("all");
     setSelectedSkillId(skillId);
-    const skillsSection = document.getElementById("skills");
-    if (skillsSection) {
-      skillsSection.scrollIntoView({ behavior: "smooth", block: "start" });
-    }
+    scrollToSectionById("skills");
   }, []);
 
   // Global Keyboard Navigation & Shortcuts (⌘K / Ctrl+K, 1-6 sections, T top, A for AI Twin, smooth rAF scrolling)
@@ -262,17 +266,17 @@ export default function App() {
 
       const inDialog = Boolean(target?.closest?.('[role="dialog"]'));
       const inInnerScroller = Boolean(
-        target?.closest?.('[data-exp-directory-scroll], [data-chat-scroll]'),
+        target?.closest?.("[data-exp-directory-scroll], [data-chat-scroll]"),
       );
       const role = target?.getAttribute?.("role");
       const isInteractiveControl = Boolean(
         target &&
-          (target.tagName === "BUTTON" ||
-            target.tagName === "A" ||
-            target.tagName === "SUMMARY" ||
-            role === "button" ||
-            role === "tab" ||
-            role === "menuitem"),
+        (target.tagName === "BUTTON" ||
+          target.tagName === "A" ||
+          target.tagName === "SUMMARY" ||
+          role === "button" ||
+          role === "tab" ||
+          role === "menuitem"),
       );
 
       if (!e.metaKey && !e.ctrlKey && !e.altKey) {
@@ -292,19 +296,25 @@ export default function App() {
             !isVerticalArrow ||
             (role !== "tab" && !target?.closest?.('[role="tablist"]'));
 
-          if (allowArrowHere && (routeToChat || (!inDialog && !inInnerScroller))) {
+          if (
+            allowArrowHere &&
+            (routeToChat || (!inDialog && !inInnerScroller))
+          ) {
             e.preventDefault();
             const isDown = e.key === "ArrowDown" || e.key === "PageDown";
             if (routeToChat) {
               pageScroller.cancel();
               const chatHeight =
-                chatScrollEl?.clientHeight || Math.round(window.innerHeight * 0.7);
+                chatScrollEl?.clientHeight ||
+                Math.round(window.innerHeight * 0.7);
               const magnitude = isVerticalArrow
                 ? e.repeat
                   ? 52
                   : 115
                 : Math.round(chatHeight * 0.8);
-              dispatchChatSmoothScroll({ deltaY: isDown ? magnitude : -magnitude });
+              dispatchChatSmoothScroll({
+                deltaY: isDown ? magnitude : -magnitude,
+              });
             } else {
               const magnitude = isVerticalArrow
                 ? e.repeat
@@ -320,7 +330,8 @@ export default function App() {
             e.preventDefault();
             pageScroller.cancel();
             const chatHeight =
-              chatScrollEl?.clientHeight || Math.round(window.innerHeight * 0.65);
+              chatScrollEl?.clientHeight ||
+              Math.round(window.innerHeight * 0.65);
             const step = Math.round(chatHeight * 0.78);
             dispatchChatSmoothScroll({ deltaY: e.shiftKey ? -step : step });
             return;
@@ -346,8 +357,7 @@ export default function App() {
             e.preventDefault();
             pageScroller.cancel();
             window.scrollTo({
-              top:
-                e.key === "Home" ? 0 : document.documentElement.scrollHeight,
+              top: e.key === "Home" ? 0 : document.documentElement.scrollHeight,
               behavior: "smooth",
             });
             return;
@@ -364,7 +374,13 @@ export default function App() {
         (window.innerWidth < 1024 &&
           Boolean(document.querySelector('[data-chat-panel="true"]')));
 
-      if (inDialog || hasBlockingOverlay || e.metaKey || e.ctrlKey || e.altKey) {
+      if (
+        inDialog ||
+        hasBlockingOverlay ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.altKey
+      ) {
         return;
       }
 
@@ -381,13 +397,11 @@ export default function App() {
       if (sectionMap[e.key]) {
         e.preventDefault();
         pageScroller.cancel();
-        document
-          .getElementById(sectionMap[e.key])
-          ?.scrollIntoView({ behavior: "smooth" });
+        scrollToSectionById(sectionMap[e.key]);
       } else if (lowerKey === "t") {
         e.preventDefault();
         pageScroller.cancel();
-        window.scrollTo({ top: 0, behavior: "smooth" });
+        scrollToSectionById("hero");
       } else if (lowerKey === "a") {
         e.preventDefault();
         setIsChatModalOpen(true);
@@ -401,11 +415,19 @@ export default function App() {
     window.addEventListener("wheel", cancelPageScroll, { passive: true });
     window.addEventListener("touchstart", cancelPageScroll, { passive: true });
     window.addEventListener("pointerdown", cancelPageScroll, { passive: true });
+    window.addEventListener(
+      "ai-portfolio-cancel-page-scroll",
+      cancelPageScroll,
+    );
     return () => {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("wheel", cancelPageScroll);
       window.removeEventListener("touchstart", cancelPageScroll);
       window.removeEventListener("pointerdown", cancelPageScroll);
+      window.removeEventListener(
+        "ai-portfolio-cancel-page-scroll",
+        cancelPageScroll,
+      );
       pageScroller.cancel();
     };
   }, [isShortcutOpen, pendingChallenge]);
@@ -518,7 +540,7 @@ export default function App() {
               onClick={() => setIsShortcutOpen(true)}
               aria-label="Open Quick Shortcuts"
               title="Quick Shortcuts (⌘K / ?)"
-              className="pointer-events-auto h-11 px-3 rounded-full paper-cutout-sm skeuo-btn-ivory cursor-pointer flex items-center gap-1.5 text-xs font-mono font-bold text-[#18181B]"
+              className="pointer-events-auto h-11 px-3.5 rounded-full paper-cutout-sm skeuo-btn-ivory cursor-pointer flex items-center gap-1.5 text-xs font-mono font-bold text-[#18181B]"
             >
               <Command className="w-3.5 h-3.5 text-[#2563EB]" />
               <span className="hidden sm:inline">K</span>

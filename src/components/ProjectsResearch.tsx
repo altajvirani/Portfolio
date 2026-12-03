@@ -19,6 +19,11 @@ import { PersonalProject } from "../types.ts";
 import { SkillChip } from "./SkillChip.tsx";
 import { HoverPopup } from "./HoverPopup.tsx";
 import { InteractiveEmphasis, MagneticTitle } from "./InteractiveText.tsx";
+import {
+  cancelPageSmoothScroll,
+  computeTargetScrollTop,
+  measureStickyClearance,
+} from "../utils/portfolioHelpers.ts";
 
 const PROJECT_IMAGES: Record<string, string> = {
   autoqagen: "/assets/project-autoqagen.jpg",
@@ -354,9 +359,21 @@ const ExpandedProjectDetail: React.FC<ExpandedProjectDetailProps> = ({
   useEffect(() => {
     const el = articleRef.current;
     if (!el) return;
+    const clearOffset = measureStickyClearance({ extraPadding: 14 });
     const rect = el.getBoundingClientRect();
-    if (rect.top < 72 || rect.top > window.innerHeight * 0.75) {
-      el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    if (rect.top < clearOffset || rect.top > window.innerHeight * 0.72) {
+      cancelPageSmoothScroll();
+      const maxScroll = Math.max(
+        0,
+        document.documentElement.scrollHeight - window.innerHeight,
+      );
+      const targetTop = computeTargetScrollTop(
+        rect.top,
+        window.scrollY || window.pageYOffset || 0,
+        clearOffset,
+        maxScroll,
+      );
+      window.scrollTo({ top: targetTop, behavior: "smooth" });
     }
   }, [project.id]);
 

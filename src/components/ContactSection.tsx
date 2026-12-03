@@ -799,7 +799,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
                     <div className="text-[10px] font-mono uppercase tracking-wider font-bold text-[#065F46]">
                       Formatted WhatsApp Preview
                     </div>
-                    <p className="text-[11px] font-mono text-[#18181B] whitespace-pre-wrap max-h-24 overflow-y-auto">
+                    <p className="text-[11px] font-mono text-[#18181B] whitespace-pre-wrap max-h-24 overflow-y-auto custom-scrollbar">
                       {formatWhatsAppMessage(whatsappDraft)}
                     </p>
                   </div>

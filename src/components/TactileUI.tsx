@@ -221,7 +221,7 @@ export const AuditLogModal: React.FC<{
         </div>
 
         {/* Content */}
-        <div className="flex-1 overflow-y-auto p-3 sm:p-6 space-y-2.5 sm:space-y-3">
+        <div className="flex-1 overflow-y-auto custom-scrollbar p-3 sm:p-6 space-y-2.5 sm:space-y-3">
           {isLoading ? (
             <div className="py-16 flex flex-col items-center justify-center gap-3">
               <TactileSpinner size="md" label="Querying security audit store…" />

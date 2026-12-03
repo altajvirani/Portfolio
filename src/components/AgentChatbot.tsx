@@ -30,6 +30,7 @@ import {
   createWhatsAppComposerAction,
 } from "../shared/contactChannels.ts";
 import {
+  computeScrollEdgeFades,
   createElementSmoothScroller,
   normalizeWheelDeltaY,
   type SmoothScrollController,
@@ -234,7 +235,7 @@ const ChatInputBar: React.FC<{
         setInput("");
         onSubmitQuery(trimmed);
       }}
-      className="p-3 bg-[#FAF8F3] border-t border-[#DCD5C9] flex items-center gap-2"
+      className="shrink-0 p-3 bg-[#FAF8F3] border-t border-[#DCD5C9] flex items-center gap-2"
     >
       <input
         type="text"
@@ -296,7 +297,7 @@ const ChatMessageRow: React.FC<{
         </div>
 
         <div
-          className={`rounded-xl p-3.5 sm:p-4 text-xs sm:text-sm leading-relaxed ${
+          className={`min-w-0 break-words rounded-xl p-3.5 sm:p-4 text-xs sm:text-sm leading-relaxed ${
             isUser
               ? "max-w-[85%] sm:max-w-[78%] bg-gradient-to-b from-[#EFF6FF] to-[#DBEAFE] text-[#1E3A8A] border border-[#93C5FD] shadow-sm"
               : "max-w-[92%] sm:max-w-[88%] skeuo-card text-[#27272A]"
@@ -406,6 +407,10 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [isExpandedOverlay, setIsExpandedOverlay] = useState(false);
+  const [chatScrollFades, setChatScrollFades] = useState({
+    showTop: false,
+    showBottom: false,
+  });
   const chatDialogRef = useRef<HTMLDivElement>(null);
   const chatCardRef = useRef<HTMLDivElement>(null);
   const isChatHoveredRef = useRef(false);
@@ -936,7 +941,7 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
   const containerContent = (
     <div className="flex flex-col h-full skeuo-card rounded-2xl overflow-hidden border-2 border-white shadow-[0_24px_60px_rgba(24,24,27,0.28)]">
       {/* Top Studio Header Bar */}
-      <div className="p-3.5 sm:p-4 bg-gradient-to-r from-[#EFF6FF] via-[#FAF8F3] to-[#ECFDF5] border-b border-[#DCD5C9] flex items-center justify-between gap-3">
+      <div className="shrink-0 p-3.5 sm:p-4 bg-gradient-to-r from-[#EFF6FF] via-[#FAF8F3] to-[#ECFDF5] border-b border-[#DCD5C9] flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <div className="w-10 h-10 rounded-xl skeuo-btn-cobalt flex items-center justify-center shrink-0">
             <Bot className="w-4 h-4 text-white" />
@@ -1009,7 +1014,7 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
       </div>
 
       {/* Suggested Prompt Keycaps */}
-      <div className="px-3.5 sm:px-4 py-2.5 bg-[#EFE9DC] border-b border-[#DCD5C9] overflow-x-auto overflow-y-hidden horizontal-scroll-track flex items-center gap-2 no-scrollbar">
+      <div className="shrink-0 px-3.5 sm:px-4 py-2.5 bg-[#EFE9DC] border-b border-[#DCD5C9] overflow-x-auto overflow-y-hidden horizontal-scroll-track flex items-center gap-2 no-scrollbar">
         <span className="text-[11px] font-mono text-[#EA580C] whitespace-nowrap shrink-0 flex items-center gap-1 font-bold">
           <Sparkles className="w-3 h-3" />
           Prompts:
@@ -1028,10 +1033,38 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
       </div>
 
       {/* Message List */}
-      <div
-        ref={messagesContainerRef}
-        data-chat-scroll="true"
-        tabIndex={-1}
+      <div className="relative flex-1 min-h-0 flex flex-col">
+        <div
+          aria-hidden="true"
+          style={{ "--scroll-blur-rgb": "247, 243, 234" } as React.CSSProperties}
+          className={`pointer-events-none absolute top-0 left-0 right-2 h-6 scroll-blur-top z-10 transition-opacity duration-200 ${
+            chatScrollFades.showTop ? "opacity-100" : "opacity-0"
+          }`}
+        />
+        <div
+          aria-hidden="true"
+          style={{ "--scroll-blur-rgb": "247, 243, 234" } as React.CSSProperties}
+          className={`pointer-events-none absolute bottom-0 left-0 right-2 h-7 scroll-blur-bottom z-10 transition-opacity duration-200 ${
+            chatScrollFades.showBottom ? "opacity-100" : "opacity-0"
+          }`}
+        />
+        <div
+          ref={messagesContainerRef}
+          data-chat-scroll="true"
+          tabIndex={-1}
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            const next = computeScrollEdgeFades(
+              el.scrollTop,
+              el.clientHeight,
+              el.scrollHeight,
+            );
+            setChatScrollFades((prev) =>
+              prev.showTop === next.showLeft && prev.showBottom === next.showRight
+                ? prev
+                : { showTop: next.showLeft, showBottom: next.showRight },
+            );
+          }}
         onKeyDown={(e) => {
           const target = e.target as HTMLElement | null;
           if (
@@ -1068,7 +1101,7 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
             );
           }
         }}
-        className="flex-1 overflow-y-auto overscroll-contain touch-pan-y [overflow-anchor:none] p-3.5 sm:p-5 space-y-4 bg-[#F7F3EA] paper-grain focus:outline-none"
+        className="flex-1 min-h-0 overflow-y-auto custom-scrollbar overscroll-contain touch-pan-y [overflow-anchor:none] p-3.5 sm:p-5 space-y-4 bg-[#F7F3EA] paper-grain focus:outline-none"
       >
         {isHydratingSession && (
           <div className="flex items-center justify-center">
@@ -1121,12 +1154,13 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
             </div>
           </div>
         )}
+        </div>
       </div>
 
       {channelError && (
         <div
           role="alert"
-          className="px-3.5 py-2 bg-[#FFFBEB] border-t border-[#FDE68A] text-[11px] font-mono text-[#92400E] flex items-center justify-between gap-2"
+          className="shrink-0 px-3.5 py-2 bg-[#FFFBEB] border-t border-[#FDE68A] text-[11px] font-mono text-[#92400E] flex items-center justify-between gap-2"
         >
           <span className="inline-flex items-center gap-1.5 min-w-0">
             <Shield className="w-3.5 h-3.5 text-[#D97706] shrink-0" />
@@ -1170,8 +1204,8 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
             transition={{ duration: 0.18 }}
             className={
               isExpandedOverlay
-                ? "fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#18181B]/45 backdrop-blur-sm"
-                : "fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#18181B]/45 backdrop-blur-sm lg:inset-auto lg:top-20 lg:right-5 lg:bottom-5 lg:w-[460px] xl:w-[500px] lg:p-0 lg:bg-transparent lg:backdrop-blur-none lg:block"
+                ? "fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-[#18181B]/45 backdrop-blur-sm overflow-hidden"
+                : "fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-[#18181B]/45 backdrop-blur-sm overflow-hidden lg:overflow-visible lg:inset-auto lg:top-20 lg:right-5 lg:bottom-5 lg:w-[460px] xl:w-[500px] lg:p-0 lg:bg-transparent lg:backdrop-blur-none lg:block"
             }
             onClick={() => {
               if (
@@ -1192,8 +1226,8 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
               transition={{ type: "spring", stiffness: 380, damping: 28 }}
               className={
                 isExpandedOverlay
-                  ? "relative w-full max-w-4xl h-[86vh] sm:h-[85vh]"
-                  : "relative w-full max-w-2xl h-[86vh] sm:h-[85vh] lg:max-w-none lg:h-full"
+                  ? "relative w-full max-w-4xl h-[calc(100dvh-1.5rem)] sm:h-[min(86dvh,calc(100dvh-3rem))] max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)]"
+                  : "relative w-full max-w-2xl h-[calc(100dvh-1.5rem)] sm:h-[min(86dvh,calc(100dvh-3rem))] max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] lg:max-w-none lg:h-full lg:max-h-none"
               }
               onMouseEnter={(e) => {
                 isChatHoveredRef.current = true;

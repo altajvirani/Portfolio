@@ -13,6 +13,7 @@ import {
   normalizeChatMarkdown,
   createSmoothScrollController,
   normalizeWheelDeltaY,
+  computeTargetScrollTop,
 } from "./portfolioHelpers";
 import { WORK_EXPERIENCE, ORGANIZATION_PROFILES } from "../data/portfolioData";
 import {
@@ -902,4 +903,11 @@ test("normalizeWheelDeltaY normalizes pixel, line, and page wheel modes", () => 
   assert.equal(normalizeWheelDeltaY(3, 1, 800), 84);
   assert.equal(normalizeWheelDeltaY(-1, 2, 600), -510);
   assert.equal(normalizeWheelDeltaY(Number.NaN, 0, 600), 0);
+});
+
+test("computeTargetScrollTop subtracts sticky header clearance and clamps cleanly", () => {
+  assert.equal(computeTargetScrollTop(600, 1000, 64, 4000), 1536);
+  assert.equal(computeTargetScrollTop(200, 1000, 132, 4000), 1068);
+  assert.equal(computeTargetScrollTop(30, 0, 120, 4000), 0);
+  assert.equal(computeTargetScrollTop(4200, 1000, 64, 3800), 3800);
 });

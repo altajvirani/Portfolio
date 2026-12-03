@@ -637,7 +637,7 @@ export const MermaidDiagram: React.FC<MermaidDiagramProps> = React.memo(({ code 
             </div>
           )}
           <pre
-            className={`p-3 overflow-x-auto bg-[#1E1E2E] text-[#E2E8F0] text-[11.5px] font-mono leading-relaxed m-0 ${
+            className={`p-3 overflow-x-auto custom-scrollbar bg-[#1E1E2E] text-[#E2E8F0] text-[11.5px] font-mono leading-relaxed m-0 ${
               inModal ? "max-h-[75vh]" : "max-h-[300px]"
             }`}
           >

@@ -7,10 +7,13 @@ import { WorkProject } from "../types.ts";
 import { SkillChip } from "./SkillChip.tsx";
 import { InteractiveEmphasis, MagneticTitle } from "./InteractiveText.tsx";
 import {
+  cancelPageSmoothScroll,
   computeScrollEdgeFades,
+  computeTargetScrollTop,
   getRandomTabColorPalette,
   getTabContrastColors,
   groupExperienceByOrganization,
+  measureStickyClearance,
   type GroupOrganizationMeta,
   type TabColorTheme,
 } from "../utils/portfolioHelpers.ts";
@@ -155,13 +158,17 @@ const OrgLogoPlate: React.FC<OrgLogoPlateProps> = ({
 export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
   const cardRefs = useRef<Record<string, HTMLElement | null>>({});
   const orgRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const desktopDirContainerRef = useRef<HTMLDivElement>(null);
   const desktopDirItemRefs = useRef<Record<string, HTMLButtonElement | null>>(
     {},
   );
+  const hasMountedDesktopDirRef = useRef(false);
   const mobileTrackRef = useRef<HTMLDivElement>(null);
   const mobileTabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const isProgrammaticScrollRef = useRef(false);
   const scrollTimeoutRef = useRef<number | null>(null);
+  const scrollRunTimerRef = useRef<number | null>(null);
+  const scrollSettleTimerRef = useRef<number | null>(null);
 
   const [activeId, setActiveId] = useState<string>(
     WORK_EXPERIENCE[0]?.id ?? "",
@@ -176,6 +183,10 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
   const [mobileTrackFades, setMobileTrackFades] = useState({
     showLeft: false,
     showRight: false,
+  });
+  const [desktopDirFades, setDesktopDirFades] = useState({
+    showTop: false,
+    showBottom: false,
   });
 
   // Segregate work experience by organization in chronological encounter order
@@ -260,6 +271,35 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
     };
   }, [visibleItems, updateMobileTrackFades]);
 
+  const updateDesktopDirFades = useCallback(() => {
+    const el = desktopDirContainerRef.current;
+    if (!el) return;
+    const next = computeScrollEdgeFades(
+      el.scrollTop,
+      el.clientHeight,
+      el.scrollHeight,
+    );
+    setDesktopDirFades((prev) =>
+      prev.showTop === next.showLeft && prev.showBottom === next.showRight
+        ? prev
+        : { showTop: next.showLeft, showBottom: next.showRight },
+    );
+  }, []);
+
+  useEffect(() => {
+    const el = desktopDirContainerRef.current;
+    if (!el) return;
+    updateDesktopDirFades();
+    el.addEventListener("scroll", updateDesktopDirFades, { passive: true });
+    window.addEventListener("resize", updateDesktopDirFades, { passive: true });
+    const rafId = requestAnimationFrame(updateDesktopDirFades);
+    return () => {
+      cancelAnimationFrame(rafId);
+      el.removeEventListener("scroll", updateDesktopDirFades);
+      window.removeEventListener("resize", updateDesktopDirFades);
+    };
+  }, [visibleItems, updateDesktopDirFades]);
+
   // Keep activeId synchronized with scroll position across all visible engagements
   useEffect(() => {
     let rafId = 0;
@@ -336,11 +376,34 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
     };
   }, [visibleItems]);
 
-  // Keep active desktop directory item scrolled into view for tall multi-company lists
+  // Keep active desktop directory item scrolled into view inside the directory box only (never scrolls window)
   useEffect(() => {
+    const container = desktopDirContainerRef.current;
     const activeDirItem = desktopDirItemRefs.current[activeId];
-    if (!activeDirItem) return;
-    activeDirItem.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    if (!container || !activeDirItem) return;
+    if (!hasMountedDesktopDirRef.current) {
+      hasMountedDesktopDirRef.current = true;
+      return;
+    }
+    if (container.scrollHeight <= container.clientHeight + 1) return;
+
+    const containerRect = container.getBoundingClientRect();
+    const itemRect = activeDirItem.getBoundingClientRect();
+    const pad = 12;
+
+    if (itemRect.top < containerRect.top + pad) {
+      const delta = itemRect.top - (containerRect.top + pad);
+      container.scrollTo({
+        top: Math.max(0, container.scrollTop + delta),
+        behavior: "smooth",
+      });
+    } else if (itemRect.bottom > containerRect.bottom - pad) {
+      const delta = itemRect.bottom - (containerRect.bottom - pad);
+      container.scrollTo({
+        top: Math.max(0, container.scrollTop + delta),
+        behavior: "smooth",
+      });
+    }
   }, [activeId]);
 
   // Automatically slide the mobile horizontal tab track so activeId stays centered
@@ -368,73 +431,131 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
     }));
   };
 
+  const scrollToElementCleanly = useCallback((target: HTMLElement) => {
+    cancelPageSmoothScroll();
+    const clearOffset = measureStickyClearance({
+      includeMobileExpSticky: true,
+      extraPadding: 14,
+    });
+    const maxScroll = Math.max(
+      0,
+      document.documentElement.scrollHeight - window.innerHeight,
+    );
+    const targetTop = computeTargetScrollTop(
+      target.getBoundingClientRect().top,
+      window.scrollY || window.pageYOffset || 0,
+      clearOffset,
+      maxScroll,
+    );
+    window.scrollTo({ top: targetTop, behavior: "smooth" });
+  }, []);
+
   const scrollToOrganization = (orgId: string) => {
-    if (collapsedOrgs[orgId]) {
+    const wasCollapsed = Boolean(collapsedOrgs[orgId]);
+    if (wasCollapsed) {
       setCollapsedOrgs((prev) => ({ ...prev, [orgId]: false }));
     }
-    const target =
-      document.getElementById(`org-${orgId}`) || orgRefs.current[orgId];
-    target?.scrollIntoView({ behavior: "smooth", block: "start" });
+    const runOrgScroll = () => {
+      const target =
+        document.getElementById(`org-${orgId}`) || orgRefs.current[orgId];
+      if (target) {
+        scrollToElementCleanly(target);
+      }
+    };
+    if (wasCollapsed) {
+      window.setTimeout(runOrgScroll, 140);
+    } else {
+      runOrgScroll();
+    }
   };
 
-  const scrollToMilestone = (id: string, orgId?: string) => {
-    const wasCollapsed = Boolean(orgId && collapsedOrgs[orgId]);
-    if (orgId && wasCollapsed) {
-      setCollapsedOrgs((prev) => ({ ...prev, [orgId]: false }));
-    }
-    if (scrollTimeoutRef.current) {
-      clearTimeout(scrollTimeoutRef.current);
-    }
-    isProgrammaticScrollRef.current = true;
-    setActiveId(id);
-    setExpandedCardId(id);
+  const scrollToMilestone = useCallback(
+    (id: string, orgId?: string) => {
+      const wasCollapsed = Boolean(orgId && collapsedOrgs[orgId]);
+      if (orgId && wasCollapsed) {
+        setCollapsedOrgs((prev) => ({ ...prev, [orgId]: false }));
+      }
+      if (scrollTimeoutRef.current) clearTimeout(scrollTimeoutRef.current);
+      if (scrollRunTimerRef.current) clearTimeout(scrollRunTimerRef.current);
+      if (scrollSettleTimerRef.current) clearTimeout(scrollSettleTimerRef.current);
 
-    scrollTimeoutRef.current = window.setTimeout(() => {
-      isProgrammaticScrollRef.current = false;
-    }, 850);
+      isProgrammaticScrollRef.current = true;
+      setActiveId(id);
+      setExpandedCardId(id);
 
-    const runScroll = () => {
-      const target =
+      scrollTimeoutRef.current = window.setTimeout(() => {
+        isProgrammaticScrollRef.current = false;
+      }, 950);
+
+      const getMilestoneTarget = () =>
         document.getElementById(`exp-${id}`) ||
         cardRefs.current[id] ||
         (document.querySelector(
           `[data-timeline-id="${id}"]`,
         ) as HTMLElement | null);
 
-      if (target) {
-        target.scrollIntoView({ behavior: "smooth", block: "start" });
+      const runScroll = () => {
+        const target = getMilestoneTarget();
+        if (!target) return;
+        scrollToElementCleanly(target);
+      };
 
-        const headerOffset = window.innerWidth >= 1024 ? 96 : 124;
-        const rect = target.getBoundingClientRect();
-        const currentScrollTop =
-          window.scrollY ??
-          document.documentElement.scrollTop ??
-          document.body.scrollTop ??
-          0;
-        const targetTop = rect.top + currentScrollTop - headerOffset;
+      const settleAfterAccordion = () => {
+        const target = getMilestoneTarget();
+        if (!target) return;
+        const settledOffset = measureStickyClearance({
+          includeMobileExpSticky: true,
+          extraPadding: 14,
+        });
+        const delta = target.getBoundingClientRect().top - settledOffset;
+        if (Math.abs(delta) > 3) {
+          const maxScroll = Math.max(
+            0,
+            document.documentElement.scrollHeight - window.innerHeight,
+          );
+          const nextTop = Math.max(
+            0,
+            Math.min(
+              maxScroll,
+              (window.scrollY || window.pageYOffset || 0) + delta,
+            ),
+          );
+          window.scrollTo({ top: nextTop, behavior: "smooth" });
+        }
+      };
 
-        setTimeout(() => {
-          const newRect = target.getBoundingClientRect();
-          if (Math.abs(newRect.top - headerOffset) > 30) {
-            window.scrollTo({
-              top: Math.max(0, targetTop),
-              behavior: "smooth",
-            });
-            document.documentElement.scrollTo({
-              top: Math.max(0, targetTop),
-              behavior: "smooth",
-            });
-          }
-        }, 60);
+      scrollRunTimerRef.current = window.setTimeout(
+        runScroll,
+        wasCollapsed ? 140 : 32,
+      );
+      scrollSettleTimerRef.current = window.setTimeout(
+        settleAfterAccordion,
+        wasCollapsed ? 380 : 270,
+      );
+    },
+    [collapsedOrgs, scrollToElementCleanly],
+  );
+
+  const scrollToMilestoneRef = useRef(scrollToMilestone);
+  scrollToMilestoneRef.current = scrollToMilestone;
+
+  useEffect(() => {
+    const onFocusMilestone = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{ id?: string; orgId?: string }>
+      ).detail;
+      if (detail?.id) {
+        scrollToMilestoneRef.current(detail.id, detail.orgId);
       }
     };
-
-    if (wasCollapsed) {
-      setTimeout(runScroll, 140);
-    } else {
-      runScroll();
-    }
-  };
+    window.addEventListener("ai-portfolio-focus-milestone", onFocusMilestone);
+    return () => {
+      window.removeEventListener("ai-portfolio-focus-milestone", onFocusMilestone);
+      if (scrollTimeoutRef.current) clearTimeout(scrollTimeoutRef.current);
+      if (scrollRunTimerRef.current) clearTimeout(scrollRunTimerRef.current);
+      if (scrollSettleTimerRef.current) clearTimeout(scrollSettleTimerRef.current);
+    };
+  }, []);
 
   // Shared Engagement Card Renderer (supports both nested multi-entry & unified single-entry modes)
   const renderEngagementCard = (
@@ -473,7 +594,7 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
           delay: Math.min(idx, 4) * 0.04,
           ease: [0.16, 1, 0.3, 1],
         }}
-        className={`scroll-mt-28 sm:scroll-mt-28 flex-1 min-w-0 relative rounded-2xl paper-cutout ${theme.cardSurface} transition-all duration-300 ${
+        className={`scroll-mt-36 lg:scroll-mt-24 flex-1 min-w-0 relative rounded-2xl paper-cutout ${theme.cardSurface} transition-all duration-300 ${
           isActive && !options.isUnifiedSingleOrg ? theme.activeRing : ""
         }`}
       >
@@ -900,7 +1021,7 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
                 ref={(el) => {
                   orgRefs.current[group.organization.id] = el;
                 }}
-                className="scroll-mt-24 sm:scroll-mt-28"
+                className="scroll-mt-36 lg:scroll-mt-24"
               >
                 {renderEngagementCard(group.items[0], group.organization, 0, {
                   isUnifiedSingleOrg: true,
@@ -921,10 +1042,34 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
                   </span>
                 </div>
 
-                <div
-                  data-exp-directory-scroll="true"
-                  className="space-y-5 max-h-[calc(100vh-13rem)] overflow-y-auto pr-1"
-                >
+                <div className="relative">
+                  <div
+                    aria-hidden="true"
+                    style={
+                      {
+                        "--scroll-blur-rgb": "238, 224, 200",
+                      } as React.CSSProperties
+                    }
+                    className={`pointer-events-none absolute top-0 left-0 right-0 h-7 scroll-blur-top z-20 transition-opacity duration-200 ${
+                      desktopDirFades.showTop ? "opacity-100" : "opacity-0"
+                    }`}
+                  />
+                  <div
+                    aria-hidden="true"
+                    style={
+                      {
+                        "--scroll-blur-rgb": "238, 224, 200",
+                      } as React.CSSProperties
+                    }
+                    className={`pointer-events-none absolute bottom-0 left-0 right-0 h-8 scroll-blur-bottom z-20 transition-opacity duration-200 ${
+                      desktopDirFades.showBottom ? "opacity-100" : "opacity-0"
+                    }`}
+                  />
+                  <div
+                    ref={desktopDirContainerRef}
+                    data-exp-directory-scroll="true"
+                    className="space-y-5 max-h-[calc(100vh-13rem)] overflow-y-auto no-scrollbar pr-0.5"
+                  >
                   {visibleOrgGroups.map((group) => {
                     const orgHasActive = group.items.some(
                       (i) => i.id === activeId,
@@ -1041,6 +1186,7 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
                       </div>
                     );
                   })}
+                  </div>
                 </div>
               </div>
             </aside>
@@ -1063,7 +1209,7 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
                       ref={(el) => {
                         orgRefs.current[organization.id] = el;
                       }}
-                      className="scroll-mt-24 sm:scroll-mt-28"
+                      className="scroll-mt-36 lg:scroll-mt-24"
                     >
                       {renderEngagementCard(items[0], organization, 0, {
                         isUnifiedSingleOrg: true,
@@ -1081,7 +1227,7 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
                     ref={(el) => {
                       orgRefs.current[organization.id] = el;
                     }}
-                    className="scroll-mt-24 sm:scroll-mt-28"
+                    className="scroll-mt-36 lg:scroll-mt-24"
                   >
                     {/* Organization Masthead Dossier Card */}
                     <motion.div
@@ -1315,8 +1461,8 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
                                       {/* Top Vertical Rail Segment (connects from Masthead socket or previous pin into this pin's exact center) */}
                                       <div
                                         className={`absolute left-1/2 -translate-x-1/2 ${
-                                          idx === 0 ? "-top-7" : "top-0"
-                                        } w-[3px] rounded-full bg-[#DED6C8] shadow-[inset_0_1px_1px_rgba(24,24,27,0.16)] overflow-hidden`}
+                                          idx === 0 ? "-top-7 rounded-t-full" : "top-0"
+                                        } w-[3px] bg-[#DED6C8] shadow-[inset_0_1px_1px_rgba(24,24,27,0.16)] overflow-hidden`}
                                         style={
                                           idx === 0
                                             ? { height: "calc(33px + 1.75rem)" }
@@ -1335,9 +1481,9 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
                                         />
                                       </div>
 
-                                      {/* Bottom Vertical Rail Segment (only rendered when another milestone follows — zero dangling tail!) */}
+                                      {/* Bottom Vertical Rail Segment (only rendered when another milestone follows — overlaps cleanly into next row with no seam) */}
                                       {!isLast && (
-                                        <div className="absolute left-1/2 -translate-x-1/2 top-[33px] bottom-0 w-[3px] rounded-full bg-[#DED6C8] shadow-[inset_0_1px_1px_rgba(24,24,27,0.16)]" />
+                                        <div className="absolute left-1/2 -translate-x-1/2 top-[33px] -bottom-9 w-[3px] bg-[#DED6C8] shadow-[inset_0_1px_1px_rgba(24,24,27,0.16)]" />
                                       )}
 
                                       {/* Horizontal Precision Bridge from Pin Rim to Card Left Edge */}

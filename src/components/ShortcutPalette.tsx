@@ -19,10 +19,14 @@ import {
   Cpu,
   Phone,
   Loader2,
+  Home,
+  Briefcase,
+  BookOpen,
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { SOCIAL_LINKS } from "../data/portfolioData.ts";
 import { copyTextToClipboard } from "../shared/contactChannels.ts";
+import { scrollToSectionById } from "../utils/portfolioHelpers.ts";
 
 export interface DirectChannelLaunchResult {
   ok: boolean;
@@ -47,6 +51,7 @@ interface ShortcutAction {
   hint: string;
   group:
     | "Primary Actions"
+    | "Sections"
     | "Featured Work & IP"
     | "Engineering Deep Dives"
     | "Direct Channels";
@@ -71,6 +76,7 @@ export const ShortcutPalette: React.FC<ShortcutPaletteProps> = ({
   const inputRef = useRef<HTMLInputElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const resultsListRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const handleDirectChannel = async (channel: "call" | "whatsapp") => {
@@ -86,8 +92,19 @@ export const ShortcutPalette: React.FC<ShortcutPaletteProps> = ({
 
   const scrollToSection = (id: string) => {
     onClose();
-    setTimeout(() => {
-      document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
+    window.setTimeout(() => {
+      scrollToSectionById(id);
+    }, 60);
+  };
+
+  const jumpToMilestone = (id: string, orgId?: string) => {
+    onClose();
+    window.setTimeout(() => {
+      window.dispatchEvent(
+        new CustomEvent("ai-portfolio-focus-milestone", {
+          detail: { id, orgId },
+        }),
+      );
     }, 60);
   };
 
@@ -152,9 +169,11 @@ export const ShortcutPalette: React.FC<ShortcutPaletteProps> = ({
         icon: <Mail className="w-4 h-4 text-[#059669]" />,
         run: () => {
           scrollToSection("contact");
-          setTimeout(() => {
-            document.getElementById("contact-message")?.focus();
-          }, 350);
+          window.setTimeout(() => {
+            document
+              .getElementById("contact-message")
+              ?.focus({ preventScroll: true });
+          }, 550);
         },
       },
       {
@@ -179,12 +198,63 @@ export const ShortcutPalette: React.FC<ShortcutPaletteProps> = ({
         group: "Primary Actions",
         shortcutKeys: ["T"],
         icon: <ArrowUp className="w-4 h-4 text-[#2563EB]" />,
-        run: () => {
-          onClose();
-          setTimeout(() => {
-            window.scrollTo({ top: 0, behavior: "smooth" });
-          }, 60);
-        },
+        run: () => scrollToSection("hero"),
+      },
+
+      // 2. Section Navigation
+      {
+        id: "nav-hero",
+        label: "Go to Top / Hero Overview",
+        hint: "Executive summary, key metrics & interactive paper canvas",
+        group: "Sections",
+        shortcutKeys: ["1"],
+        icon: <Home className="w-4 h-4 text-[#2563EB]" />,
+        run: () => scrollToSection("hero"),
+      },
+      {
+        id: "nav-experience",
+        label: "Go to Work Experience",
+        hint: "LTIMindtree & Mindtree career timeline & production impact",
+        group: "Sections",
+        shortcutKeys: ["2"],
+        icon: <Briefcase className="w-4 h-4 text-[#059669]" />,
+        run: () => scrollToSection("experience"),
+      },
+      {
+        id: "nav-projects",
+        label: "Go to Projects & Research",
+        hint: "SnapWright, IEEE ICSCSS NLP, AutoQA AI copyright & Nivesh",
+        group: "Sections",
+        shortcutKeys: ["3"],
+        icon: <BookOpen className="w-4 h-4 text-[#EA580C]" />,
+        run: () => scrollToSection("projects"),
+      },
+      {
+        id: "nav-skills",
+        label: "Go to Skills & Systems Ecosystem",
+        hint: "Interactive capabilities graph across AI, Azure & Full-Stack",
+        group: "Sections",
+        shortcutKeys: ["4"],
+        icon: <Cpu className="w-4 h-4 text-[#7C3AED]" />,
+        run: () => scrollToSection("skills"),
+      },
+      {
+        id: "nav-honors",
+        label: "Go to Honors & Education",
+        hint: "Spot awards, recognitions, Microsoft Azure AI-900 & degrees",
+        group: "Sections",
+        shortcutKeys: ["5"],
+        icon: <Award className="w-4 h-4 text-[#D97706]" />,
+        run: () => scrollToSection("honors"),
+      },
+      {
+        id: "nav-contact",
+        label: "Go to Contact & Direct Channels",
+        hint: "Send direct email, WhatsApp inquiry, or open social links",
+        group: "Sections",
+        shortcutKeys: ["6"],
+        icon: <Mail className="w-4 h-4 text-[#059669]" />,
+        run: () => scrollToSection("contact"),
       },
 
       // 2. Featured Work & Intellectual Property
@@ -261,7 +331,7 @@ export const ShortcutPalette: React.FC<ShortcutPaletteProps> = ({
         group: "Engineering Deep Dives",
         shortcutKeys: ["K"],
         icon: <Zap className="w-4 h-4 text-[#2563EB]" />,
-        run: () => scrollToSection("exp-ltm-software-engineer-network-ai"),
+        run: () => jumpToMilestone("ltm-software-engineer-network-ai", "ltm"),
       },
       {
         id: "eng-oom",
@@ -270,7 +340,7 @@ export const ShortcutPalette: React.FC<ShortcutPaletteProps> = ({
         group: "Engineering Deep Dives",
         shortcutKeys: ["O"],
         icon: <Cpu className="w-4 h-4 text-[#059669]" />,
-        run: () => scrollToSection("exp-ltm-software-engineer-network-ai"),
+        run: () => jumpToMilestone("ltm-software-engineer-network-ai", "ltm"),
       },
       {
         id: "eng-cred-azure",
@@ -380,8 +450,23 @@ export const ShortcutPalette: React.FC<ShortcutPaletteProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
+    const listEl = resultsListRef.current;
     const el = itemRefs.current[activeIndex];
-    el?.scrollIntoView({ block: "nearest", behavior: "auto" });
+    if (!listEl || !el) return;
+    const listRect = listEl.getBoundingClientRect();
+    const itemRect = el.getBoundingClientRect();
+    const pad = 8;
+    if (itemRect.top < listRect.top + pad) {
+      listEl.scrollTop = Math.max(
+        0,
+        listEl.scrollTop + (itemRect.top - (listRect.top + pad)),
+      );
+    } else if (itemRect.bottom > listRect.bottom - pad) {
+      listEl.scrollTop = Math.max(
+        0,
+        listEl.scrollTop + (itemRect.bottom - (listRect.bottom - pad)),
+      );
+    }
   }, [activeIndex, isOpen, filtered.length]);
 
   useEffect(() => {
@@ -480,11 +565,16 @@ export const ShortcutPalette: React.FC<ShortcutPaletteProps> = ({
           return;
         }
         const matched = actions.find((item) =>
-          item.shortcutKeys.some(
-            (k) =>
-              (k !== "/" && e.code === `Key${k.toUpperCase()}`) ||
-              e.key.toUpperCase() === k.toUpperCase(),
-          ),
+          item.shortcutKeys.some((k) => {
+            if (k === "/") return false;
+            if (/^\d$/.test(k)) {
+              return e.code === `Digit${k}` || e.key === k;
+            }
+            return (
+              e.code === `Key${k.toUpperCase()}` ||
+              e.key.toUpperCase() === k.toUpperCase()
+            );
+          }),
         );
         if (matched) {
           e.preventDefault();
@@ -508,21 +598,21 @@ export const ShortcutPalette: React.FC<ShortcutPaletteProps> = ({
           exit={{ opacity: 0 }}
           transition={{ duration: 0.16 }}
           onClick={onClose}
-          className="fixed inset-0 z-50 flex items-start justify-center pt-16 sm:pt-24 px-3 sm:px-4 bg-[#18181B]/45 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-[#18181B]/45 backdrop-blur-sm overflow-hidden"
         >
           <motion.div
             ref={dialogRef}
             tabIndex={-1}
-            initial={{ opacity: 0, scale: 0.96, y: -10 }}
+            initial={{ opacity: 0, scale: 0.96, y: 8 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: -8 }}
+            exit={{ opacity: 0, scale: 0.96, y: 6 }}
             transition={{ type: "spring", stiffness: 420, damping: 28 }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-xl rounded-2xl paper-cutout bg-[#FAF7F0] overflow-hidden shadow-[0_24px_60px_rgba(24,24,27,0.28)] focus:outline-none"
+            className="w-full max-w-xl max-h-[calc(100dvh-1.5rem)] sm:max-h-[min(680px,calc(100dvh-3rem))] flex flex-col rounded-2xl paper-cutout bg-[#FAF7F0] overflow-hidden shadow-[0_24px_60px_rgba(24,24,27,0.28)] focus:outline-none"
           >
             {/* Header & Search Input */}
             <div
-              className={`p-3.5 sm:p-4 border-b border-[#E5DFD5] flex items-center gap-3 transition-colors ${
+              className={`shrink-0 p-3.5 sm:p-4 border-b border-[#E5DFD5] flex items-center gap-3 transition-colors ${
                 isSearchFocused ? "bg-[#F8FAFF]" : "bg-white"
               }`}
             >
@@ -562,7 +652,10 @@ export const ShortcutPalette: React.FC<ShortcutPaletteProps> = ({
             </div>
 
             {/* Results List */}
-            <div className="max-h-[56vh] overflow-y-auto p-2.5 sm:p-3 space-y-1.5 paper-grain">
+            <div
+              ref={resultsListRef}
+              className="flex-1 min-h-0 overflow-y-auto custom-scrollbar overscroll-contain p-2.5 sm:p-3 space-y-1.5 paper-grain"
+            >
               {channelFeedback && (
                 <div
                   role="alert"
@@ -629,7 +722,7 @@ export const ShortcutPalette: React.FC<ShortcutPaletteProps> = ({
             </div>
 
             {/* Footer Key Hints */}
-            <div className="px-4 py-2.5 bg-[#EFEAE0] border-t border-[#DCD5C9] flex flex-wrap items-center justify-between gap-2 text-[10.5px] font-mono text-[#52525B]">
+            <div className="shrink-0 px-4 py-2.5 bg-[#EFEAE0] border-t border-[#DCD5C9] flex flex-wrap items-center justify-between gap-2 text-[10.5px] font-mono text-[#52525B]">
               <div className="flex flex-wrap items-center gap-2.5">
                 <span className="inline-flex items-center gap-1">
                   <kbd className="px-1.5 py-0.5 rounded keycap-badge font-bold text-[#18181B]">

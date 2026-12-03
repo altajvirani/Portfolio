@@ -1,7 +1,10 @@
 import React, { useState, useEffect } from "react";
 import { Menu, X, Link as LinkIcon, Command } from "lucide-react";
 import { motion, useScroll, useSpring, AnimatePresence } from "motion/react";
-import { computeActiveSections } from "../utils/portfolioHelpers.ts";
+import {
+  computeActiveSections,
+  scrollToSectionById,
+} from "../utils/portfolioHelpers.ts";
 
 const SECTION_IDS = [
   "hero",
@@ -44,7 +47,9 @@ export const Header: React.FC<HeaderProps> = ({ onOpenShortcuts }) => {
         if (!el) return null;
         const rect = el.getBoundingClientRect();
         return { id, top: rect.top, bottom: rect.bottom };
-      }).filter((m): m is { id: string; top: number; bottom: number } => m !== null);
+      }).filter(
+        (m): m is { id: string; top: number; bottom: number } => m !== null,
+      );
 
       const nextActive = computeActiveSections(
         metrics,
@@ -90,10 +95,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenShortcuts }) => {
 
   const scrollTo = (id: string) => {
     setMobileMenuOpen(false);
-    const element = document.getElementById(id);
-    if (element) {
-      element.scrollIntoView({ behavior: "smooth" });
-    }
+    scrollToSectionById(id);
   };
 
   return (
@@ -103,7 +105,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenShortcuts }) => {
         <button
           type="button"
           onClick={() => scrollTo("hero")}
-          className="flex items-center gap-2.5 text-left group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] rounded-xl shrink-0"
+          className="flex items-center gap-1.25 text-left group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] rounded-xl shrink-0"
         >
           <img
             src="/assets/monogram-badge.png"
@@ -111,10 +113,10 @@ export const Header: React.FC<HeaderProps> = ({ onOpenShortcuts }) => {
             className="h-9 w-9 object-contain shrink-0 drop-shadow-sm transition-transform duration-200 group-hover:scale-105 group-hover:-rotate-3"
           />
           <span className="flex flex-col justify-center leading-tight">
-            <span className="text-base font-extrabold font-display tracking-tight text-[#18181B] group-hover:text-[#2563EB] transition-colors whitespace-nowrap">
+            <span className="leading-4 text-base font-extrabold font-display tracking-tight text-[#18181B] group-hover:text-[#2563EB] transition-colors whitespace-nowrap  mt-[0.15rem]">
               ALTAJ VIRANI
             </span>
-            <span className="block text-[10px] font-mono tracking-widest text-[#52525B] uppercase whitespace-nowrap">
+            <span className="leading-4 block text-[10px] font-mono tracking-widest text-[#52525B] uppercase whitespace-nowrap">
               Azure AI Engineer
             </span>
           </span>
@@ -135,7 +137,9 @@ export const Header: React.FC<HeaderProps> = ({ onOpenShortcuts }) => {
             const items = Array.from(
               e.currentTarget.querySelectorAll<HTMLButtonElement>("button"),
             );
-            const idx = items.indexOf(document.activeElement as HTMLButtonElement);
+            const idx = items.indexOf(
+              document.activeElement as HTMLButtonElement,
+            );
             if (idx === -1) return;
             e.preventDefault();
             const next =

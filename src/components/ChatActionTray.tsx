@@ -577,7 +577,7 @@ const InChatWhatsAppCard: React.FC<{
           />
         </div>
       ) : (
-        <div className="rounded-lg border border-[#A7F3D0] bg-white p-2.5 text-[11px] font-mono text-[#18181B] whitespace-pre-wrap max-h-28 overflow-y-auto">
+        <div className="rounded-lg border border-[#A7F3D0] bg-white p-2.5 text-[11px] font-mono text-[#18181B] whitespace-pre-wrap max-h-28 overflow-y-auto custom-scrollbar">
           {liveFormatted}
         </div>
       )}

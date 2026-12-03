@@ -5,6 +5,7 @@ import { HeroOrigamiCanvas } from "./HeroOrigamiCanvas.tsx";
 import { PaperCutout } from "./PaperCutout.tsx";
 import { InteractiveEmphasis, MagneticTitle } from "./InteractiveText.tsx";
 import { HoverPopup } from "./HoverPopup.tsx";
+import { scrollToSectionById } from "../utils/portfolioHelpers.ts";
 
 interface HeroProps {
   onSelectSkill?: (skillId: string) => void;
@@ -36,8 +37,7 @@ export const Hero: React.FC<HeroProps> = ({ onSelectSkill }) => {
   };
 
   const scrollTo = (id: string) => {
-    const el = document.getElementById(id);
-    if (el) el.scrollIntoView({ behavior: "smooth" });
+    scrollToSectionById(id);
   };
 
   return (

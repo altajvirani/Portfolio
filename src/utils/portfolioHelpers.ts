@@ -840,5 +840,94 @@ export function normalizeWheelDeltaY(
   return deltaY;
 }
 
+export function computeTargetScrollTop(
+  elementTopInViewport: number,
+  currentScrollY: number,
+  clearOffset: number,
+  maxScrollTop?: number,
+): number {
+  const raw = elementTopInViewport + currentScrollY - Math.max(0, clearOffset);
+  const minClamped = Math.max(0, raw);
+  if (typeof maxScrollTop === "number" && Number.isFinite(maxScrollTop)) {
+    return Math.min(Math.max(0, maxScrollTop), minClamped);
+  }
+  return minClamped;
+}
+
+export function measureStickyClearance(options?: {
+  includeMobileExpSticky?: boolean;
+  extraPadding?: number;
+}): number {
+  if (typeof document === "undefined" || typeof window === "undefined") {
+    return 64;
+  }
+  const headerEl = document.querySelector<HTMLElement>("header");
+  const headerHeight = headerEl ? headerEl.getBoundingClientRect().height : 64;
+  let mobileStickyHeight = 0;
+  if (options?.includeMobileExpSticky && window.innerWidth < 1024) {
+    const mobileStickyEl = document.querySelector<HTMLElement>(
+      '[data-mobile-exp-sticky="true"]',
+    );
+    if (mobileStickyEl) {
+      mobileStickyHeight = mobileStickyEl.getBoundingClientRect().height;
+    }
+  }
+  const extraPadding = options?.extraPadding ?? 0;
+  return Math.round(headerHeight + mobileStickyHeight + extraPadding);
+}
+
+export function cancelPageSmoothScroll(): void {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("ai-portfolio-cancel-page-scroll"));
+  }
+}
+
+export function scrollToSectionById(
+  targetId: string,
+  options?: {
+    includeMobileExpSticky?: boolean;
+    extraPadding?: number;
+    behavior?: ScrollBehavior;
+  },
+): boolean {
+  if (typeof document === "undefined" || typeof window === "undefined") {
+    return false;
+  }
+
+  cancelPageSmoothScroll();
+  const behavior = options?.behavior ?? "smooth";
+
+  if (targetId === "hero") {
+    window.scrollTo({ top: 0, behavior });
+    return true;
+  }
+
+  const target = document.getElementById(targetId);
+  if (!target) return false;
+
+  const isExperienceSubTarget =
+    targetId.startsWith("exp-") || targetId.startsWith("org-");
+  const clearOffset = measureStickyClearance({
+    includeMobileExpSticky:
+      options?.includeMobileExpSticky ?? isExperienceSubTarget,
+    extraPadding: options?.extraPadding ?? (isExperienceSubTarget ? 14 : 0),
+  });
+
+  const maxScroll = Math.max(
+    0,
+    document.documentElement.scrollHeight - window.innerHeight,
+  );
+  const targetTop = computeTargetScrollTop(
+    target.getBoundingClientRect().top,
+    window.scrollY || window.pageYOffset || 0,
+    clearOffset,
+    maxScroll,
+  );
+
+  window.scrollTo({ top: targetTop, behavior });
+  return true;
+}
+
+
 
 

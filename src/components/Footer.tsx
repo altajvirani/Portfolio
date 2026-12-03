@@ -31,17 +31,17 @@ export const Footer: React.FC<FooterProps> = () => {
         <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
           {/* Identity & Colophon */}
           <div className="md:col-span-7 space-y-2.5 text-center md:text-left">
-            <div className="inline-flex items-center gap-2.5">
+            <div className="inline-flex items-center gap-1.25">
               <img
                 src="/assets/monogram-badge.png"
                 alt="Altaj Virani monogram"
-                className="h-8 w-8 object-contain"
+                className="h-9 w-9 object-contain"
               />
               <div className="flex flex-col items-start">
-                <span className="text-base font-extrabold font-display text-[#18181B] tracking-tight block">
+                <span className="leading-4 text-base font-extrabold font-display text-[#18181B] tracking-tight block mt-[0.15rem]">
                   ALTAJ VIRANI
                 </span>
-                <span className="text-[11px] font-mono text-[#52525B] block">
+                <span className="leading-4 text-[11px] font-mono text-[#52525B] block">
                   Azure AI Engineer · Mumbai, India
                 </span>
               </div>
