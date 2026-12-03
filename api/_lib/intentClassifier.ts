@@ -19,7 +19,7 @@ I can help you explore Altaj's experience in:
 - **Azure Cloud Reliability** (35× Key Vault call reduction, 2,640 OOM errors eliminated)
 - **Featured Projects** (SnapWright VS Code extension, AutoQA AI copyright, Nivesh platform)
 - **IEEE Research & Intellectual Property** (T5 Question-Answer Generation, Government copyright)
-- **Education, Awards & Tech Stack** (9.00 CGPA, Problem Solver & Hi-Five awards)
+- **Education, Awards & Tech Stack** (9.00 CGPA, Coach, Problem Solver & Hi-Five awards)
 
 What specific aspect of Altaj's engineering background would you like to discuss?`,
   sources: ["altaj-virani-resume"],

@@ -78,7 +78,7 @@ export interface AwardItem {
   reason: string;
   impactHighlight: string;
   documentUrl?: string;
-  accentColor: 'emerald' | 'purple' | 'cyan' | 'amber';
+  accentColor: 'emerald' | 'purple' | 'cyan' | 'amber' | 'rose';
 }
 
 export interface EducationItem {

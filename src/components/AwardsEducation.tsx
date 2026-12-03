@@ -94,7 +94,9 @@ export const AwardsEducation: React.FC = () => {
     setMobileAwardIdx(idx);
   };
 
-  const getAwardStyles = (accent: "emerald" | "purple" | "cyan" | "amber") => {
+  const getAwardStyles = (
+    accent: "emerald" | "purple" | "cyan" | "amber" | "rose",
+  ) => {
     switch (accent) {
       case "amber":
         return {
@@ -132,6 +134,18 @@ export const AwardsEducation: React.FC = () => {
             "bg-gradient-to-br from-[#EDE9FE] to-[#DDD6FE] border-[#8B5CF6] text-[#5B21B6]",
           badge: "bg-[#F5F3FF] border-[#A78BFA] text-[#5B21B6]",
         };
+      case "rose":
+        return {
+          cardSurface:
+            "paper-grid-rose border-[#FECDD3] hover:border-[#E11D48]",
+          topRail: "from-[#FB7185] to-[#E11D48]",
+          tapeClass: "washi-tape-rose",
+          ctaBtn: "skeuo-btn-crimson",
+          accentText: "text-[#BE123C]",
+          iconBox:
+            "bg-gradient-to-br from-[#FFE4E6] to-[#FECDD3] border-[#F43F5E] text-[#881337]",
+          badge: "bg-[#FFF1F2] border-[#FDA4AF] text-[#9F1239]",
+        };
       case "cyan":
       default:
         return {
@@ -148,8 +162,29 @@ export const AwardsEducation: React.FC = () => {
     }
   };
 
+  // Guarantee each rendered award card receives a distinct accent color
+  const awardsWithUniqueAccents = useMemo(() => {
+    const palette: Array<"cyan" | "amber" | "emerald" | "purple" | "rose"> = [
+      "cyan",
+      "amber",
+      "emerald",
+      "purple",
+      "rose",
+    ];
+    const used = new Set<"emerald" | "purple" | "cyan" | "amber" | "rose">();
+    return AWARDS_DATA.map((award) => {
+      const chosen = !used.has(award.accentColor)
+        ? award.accentColor
+        : palette.find((c) => !used.has(c)) || award.accentColor;
+      used.add(chosen);
+      return { ...award, resolvedAccent: chosen };
+    });
+  }, []);
+
   const getAwardIcon = (id: string) => {
     switch (id) {
+      case "coach-badge-2026":
+        return <Medal className="w-5 h-5" />;
       case "problem-solver-2026":
         return <Award className="w-5 h-5" />;
       case "spot-nov-2025":
@@ -558,12 +593,12 @@ export const AwardsEducation: React.FC = () => {
             onScroll={handleAwardsDeckScroll}
             className="flex overflow-x-auto overflow-y-hidden horizontal-scroll-track snap-x snap-proximity gap-4 pb-3 -mx-4 px-4 md:mx-0 md:px-0 md:grid md:grid-cols-2 md:gap-6 md:overflow-visible no-scrollbar"
           >
-            {AWARDS_DATA.map((award, idx) => {
+            {awardsWithUniqueAccents.map((award, idx) => {
               const hiddenOnDesktop =
                 hasMoreAwards &&
                 !showAllAwards &&
                 idx >= visibleDesktopAwards.length;
-              const styles = getAwardStyles(award.accentColor);
+              const styles = getAwardStyles(award.resolvedAccent);
               return (
                 <motion.article
                   key={award.id}
@@ -657,7 +692,7 @@ export const AwardsEducation: React.FC = () => {
                         align="right"
                         content={
                           <div className="space-y-1 text-xs font-mono">
-                            <div className="font-bold text-[#B45309]">
+                            <div className={`font-bold ${styles.accentText}`}>
                               Internal Peer Nomination
                             </div>
                             <p className="text-[11px] text-[#52525B] font-sans">

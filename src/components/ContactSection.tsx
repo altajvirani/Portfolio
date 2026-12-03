@@ -256,44 +256,60 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
               </div>
 
               <div className="space-y-3">
-                <div className="flex items-center justify-between gap-2 p-3 rounded-xl bg-white paper-cutout-sm group">
-                  <a
-                    href={`mailto:${SOCIAL_LINKS.email}`}
-                    className="flex items-center gap-3 min-w-0 flex-1 cursor-pointer"
-                  >
-                    <div className="p-2 rounded-lg bg-[#EFF6FF] border border-[#93C5FD] text-[#2563EB] shrink-0">
-                      <Mail className="w-4 h-4" />
+                <HoverPopup
+                  align="left"
+                  className="w-full"
+                  content={
+                    <div className="space-y-1 text-xs font-mono">
+                      <div className="font-bold text-[#2563EB]">
+                        Direct Email
+                      </div>
+                      <p className="text-[11px] text-[#52525B] font-sans">
+                        Click to compose an email to {SOCIAL_LINKS.email}, or
+                        use Copy to grab the address.
+                      </p>
                     </div>
-                    <div className="min-w-0">
-                      <span className="text-[10px] font-mono uppercase tracking-wider text-[#52525B] block font-bold">
-                        Email
-                      </span>
-                      <span className="text-xs font-mono font-bold text-[#18181B] group-hover:text-[#2563EB] truncate block">
-                        {SOCIAL_LINKS.email}
-                      </span>
-                    </div>
-                  </a>
+                  }
+                >
+                  <div className="w-full flex items-center justify-between gap-2 p-3 rounded-xl bg-white paper-cutout-sm group">
+                    <a
+                      href={`mailto:${SOCIAL_LINKS.email}`}
+                      className="flex items-center gap-3 min-w-0 flex-1 cursor-pointer"
+                    >
+                      <div className="p-2 rounded-lg bg-[#EFF6FF] border border-[#93C5FD] text-[#2563EB] shrink-0">
+                        <Mail className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <span className="text-[10px] font-mono uppercase tracking-wider text-[#52525B] block font-bold">
+                          Email
+                        </span>
+                        <span className="text-xs font-mono font-bold text-[#18181B] group-hover:text-[#2563EB] truncate block">
+                          {SOCIAL_LINKS.email}
+                        </span>
+                      </div>
+                    </a>
 
-                  <motion.button
-                    type="button"
-                    whileTap={{ scale: 0.94 }}
-                    onClick={handleCopyEmail}
-                    aria-label="Copy email address"
-                    className="min-h-[34px] px-2.5 py-1 rounded-lg skeuo-btn-cobalt text-[11px] font-mono font-bold text-white flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
-                  >
-                    {copiedEmail ? (
-                      <>
-                        <Check className="w-3 h-3 text-[#86EFAC]" />
-                        <span>Copied</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3 h-3" />
-                        <span>Copy</span>
-                      </>
-                    )}
-                  </motion.button>
-                </div>
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.94 }}
+                      onClick={handleCopyEmail}
+                      aria-label="Copy email address"
+                      className="min-h-[34px] px-2.5 py-1 rounded-lg skeuo-btn-cobalt text-[11px] font-mono font-bold text-white flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
+                    >
+                      {copiedEmail ? (
+                        <>
+                          <Check className="w-3 h-3 text-[#86EFAC]" />
+                          <span>Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3 h-3" />
+                          <span>Copy</span>
+                        </>
+                      )}
+                    </motion.button>
+                  </div>
+                </HoverPopup>
 
                 {/* Direct Phone Call Tile (Server-resolved after bot check; number never stored in client code or tooltip) */}
                 <HoverPopup

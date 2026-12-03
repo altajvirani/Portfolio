@@ -105,6 +105,9 @@
 
 ## AWARDS
 
+- **Coach Badge** — LTM | 11/2026  
+  Recognized for consistent hard work, dedication, and dependable support across ongoing deliverables. Appreciated for contributing to a collaborative environment and maintaining steady execution on team priorities.
+
 - **Problem Solver Badge** — LTM | 09/2026  
   Nominated for contributions to Azure Networking's enterprise agentic AI operations platform and internal AI initiatives. Recognized for developing innovative solutions to critical technical challenges and earning stakeholder confidence through impactful delivery.
 

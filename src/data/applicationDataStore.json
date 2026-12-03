@@ -337,6 +337,17 @@
     ],
     "awards": [
       {
+        "id": "coach-badge-2026",
+        "title": "Coach Badge",
+        "subtitle": "Team Execution & Collaboration",
+        "organization": "LTM · MSBU",
+        "date": "Nov 2026",
+        "category": "Teamwork & Execution",
+        "reason": "Recognized for consistent dedication, dependable support, and steady execution on team priorities.",
+        "impactHighlight": "Consistent Execution & Team Support",
+        "accentColor": "cyan"
+      },
+      {
         "id": "problem-solver-2026",
         "title": "Problem Solver Badge",
         "subtitle": "Agentic AI & Platform Initiatives",
@@ -381,7 +392,7 @@
         "reason": "Commended for stabilizing QA frameworks, leading migrations, and building productivity utilities.",
         "impactHighlight": "QA & Migration Velocity",
         "documentUrl": "https://drive.google.com/file/d/1lLLw5HtWZtIoV_LdTjDxVahClUSr6iLq/view?usp=drive_link",
-        "accentColor": "cyan"
+        "accentColor": "rose"
       }
     ],
     "education": [
@@ -1154,10 +1165,11 @@
         "spot award",
         "hi-five",
         "super crew",
+        "coach",
         "problem solver",
         "honors"
       ],
-      "content": "Awards & Honors:\n1. Problem Solver Badge (Sep 2026): Nominated for contributions to agentic operations tooling and enterprise AI initiatives, earning stakeholder confidence through technical solutions.\n2. Hi-Five Spot Award (Nov 2025): Recognized for consistently exceeding expectations by demonstrating exceptional innovation in developing AI use cases.\n3. Super Crew Spot Award (Aug 2025 / Oct 2025): Awarded along with the team for outstanding efforts in architecting and deploying compliant, enterprise-grade Generative AI and Automation systems that modernized internal operations.\n4. Hi-Five Spot Award (Jul 2025): Commended for leading QA framework stability improvements, system migrations, and independently building automation tools that boosted engineering productivity."
+      "content": "Awards & Honors:\n1. Coach Badge (Nov 2026): Recognized for consistent hard work, dedication, and dependable support across deliverables, fostering a collaborative team environment and steady execution.\n2. Problem Solver Badge (Sep 2026): Nominated for contributions to agentic operations tooling and enterprise AI initiatives, earning stakeholder confidence through technical solutions.\n3. Hi-Five Spot Award (Nov 2025): Recognized for consistently exceeding expectations by demonstrating exceptional innovation in developing AI use cases.\n4. Super Crew Spot Award (Aug 2025 / Oct 2025): Awarded along with the team for outstanding efforts in architecting and deploying compliant, enterprise-grade Generative AI and Automation systems that modernized internal operations.\n5. Hi-Five Spot Award (Jul 2025): Commended for leading QA framework stability improvements, system migrations, and independently building automation tools that boosted engineering productivity."
     },
     {
       "id": "education_certifications",

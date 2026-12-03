@@ -296,6 +296,18 @@ export const PERSONAL_PROJECTS: PersonalProject[] = [
 
 export const AWARDS_DATA: AwardItem[] = [
   {
+    id: "coach-badge-2026",
+    title: "Coach Badge",
+    subtitle: "Team Execution & Collaboration",
+    organization: "LTM · MSBU",
+    date: "Nov 2026",
+    category: "Teamwork & Execution",
+    reason:
+      "Recognized for consistent dedication, dependable support, and steady execution on team priorities.",
+    impactHighlight: "Consistent Execution & Team Support",
+    accentColor: "cyan",
+  },
+  {
     id: "problem-solver-2026",
     title: "Problem Solver Badge",
     subtitle: "Agentic AI & Platform Initiatives",
@@ -347,7 +359,7 @@ export const AWARDS_DATA: AwardItem[] = [
     impactHighlight: "QA & Migration Velocity",
     documentUrl:
       "https://drive.google.com/file/d/1lLLw5HtWZtIoV_LdTjDxVahClUSr6iLq/view?usp=drive_link",
-    accentColor: "cyan",
+    accentColor: "rose",
   },
 ];
 

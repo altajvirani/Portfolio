@@ -110,6 +110,14 @@
     background-size: 20px 20px;
   }
 
+  .paper-grid-rose {
+    background-color: #FFF5F7;
+    background-image:
+      linear-gradient(to right, rgba(225, 29, 72, 0.06) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(225, 29, 72, 0.06) 1px, transparent 1px);
+    background-size: 20px 20px;
+  }
+
   .paper-lined-amber {
     background-color: #FFFDF5;
     background-image: linear-gradient(to bottom, transparent 23px, rgba(217, 119, 6, 0.11) 24px);
@@ -153,6 +161,13 @@
     border-top: 1px dashed rgba(4, 120, 87, 0.25);
     border-bottom: 1px dashed rgba(4, 120, 87, 0.25);
     box-shadow: 0 2px 5px rgba(6, 78, 59, 0.14);
+  }
+
+  .washi-tape-rose {
+    background: linear-gradient(90deg, rgba(254, 205, 211, 0.88), rgba(253, 164, 175, 0.76), rgba(254, 205, 211, 0.88));
+    border-top: 1px dashed rgba(190, 18, 60, 0.25);
+    border-bottom: 1px dashed rgba(190, 18, 60, 0.25);
+    box-shadow: 0 2px 5px rgba(136, 19, 55, 0.14);
   }
 
   /* Tactile Air-Mail Envelope Edge Accent */

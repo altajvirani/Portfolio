@@ -106,6 +106,7 @@ class ResponseCacheManager {
     const awardsResponse: CachedRAGResponse = {
       answer: `Altaj has received multiple prominent enterprise and spot recognitions for high-impact engineering:
 
+- **Coach Badge (November 2026):** Recognized for consistent hard work, dedication, and dependable support across ongoing deliverables, contributing to a collaborative environment and steady execution on team priorities at LTM.
 - **Problem Solver Badge (September 2026):** Nominated for technical contributions to agentic operations tooling and enterprise AI initiatives at LTM.
 - **Hi-Five Spot Award (November 2025):** Recognized for consistently exceeding expectations and demonstrating exceptional innovation in developing AI use cases.
 - **Super Crew Spot Award (August 2025 & October 2025):** Awarded alongside his team for architecting and deploying compliant, enterprise-grade Generative AI and Automation systems.
@@ -427,7 +428,7 @@ class ResponseCacheManager {
 1. **Measurable Production Impact:** Proven track record in eliminating mission-critical reliability bottlenecks—reducing Azure Key Vault calls **35×** and eliminating **2,640 monthly out-of-memory crashes** through meticulous KQL telemetry analysis.
 2. **Pioneering Agentic AI & MCP Leadership:** Hands-on architect of enterprise Model Context Protocol (MCP) ecosystems (**20+ domain agents, 250+ tools**), building autonomous workflows, CLI plugins, and hybrid RAG chatbots that slashed troubleshooting times by 80%.
 3. **End-to-End Technical Rigor:** Author of published developer tooling (**SnapWright** on VS Marketplace), Government of India copyrighted AI software (**AutoQA AI**), and an IEEE-published research paper on NLP Question-Answer Generation.
-4. **Strong Engineering Foundation:** B.E. in Computer Engineering (**9.00 CGPA**), Microsoft Certified Azure AI Fundamentals (AI-900), and recognized with multiple enterprise awards (Problem Solver Badge, Hi-Five Spot Awards, Super Crew Spot Awards).`,
+4. **Strong Engineering Foundation:** B.E. in Computer Engineering (**9.00 CGPA**), Microsoft Certified Azure AI Fundamentals (AI-900), and recognized with multiple enterprise awards (Coach Badge, Problem Solver Badge, Hi-Five Spot Awards, Super Crew Spot Awards).`,
       sources: ["altaj-virani-resume"],
       chunks: [
         {
