@@ -42,7 +42,7 @@ interface JsonRpcResponse {
   };
 }
 
-const MCP_SERVER_NAME = "ai-portfolio-admin";
+const MCP_SERVER_NAME = "portfolio-admin";
 const MCP_SERVER_VERSION = "2.0.0";
 
 const MCP_TOOLS = [

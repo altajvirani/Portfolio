@@ -1,5 +1,13 @@
 import React from "react";
-import { Sparkles, Shield, Clock, ArrowRight, UserCheck } from "lucide-react";
+import {
+  Sparkles,
+  Shield,
+  Clock,
+  ArrowRight,
+  UserCheck,
+  ChevronLeft,
+  ChevronRight,
+} from "lucide-react";
 
 /**
  * Tactile Precision Gyroscope Spinner
@@ -274,6 +282,84 @@ export const AuditLogModal: React.FC<{
           )}
         </div>
       </div>
+    </div>
+  );
+};
+
+export interface MobileDeckPaginationProps {
+  items: Array<{ id: string; label: string }>;
+  activeIndex: number;
+  onSelect: (index: number) => void;
+  itemNoun?: string;
+  className?: string;
+}
+
+/**
+ * Shared mobile horizontal deck pagination used across carousel sections
+ * (dots for up to 6 items; compact bar + chevrons above 6).
+ */
+export const MobileDeckPagination: React.FC<MobileDeckPaginationProps> = ({
+  items,
+  activeIndex,
+  onSelect,
+  itemNoun = "item",
+  className = "",
+}) => {
+  if (items.length <= 1) return null;
+
+  return (
+    <div className={`flex items-center justify-center gap-2.5 pt-1 ${className}`}>
+      {items.length <= 6 ? (
+        <div className="flex items-center justify-center gap-2">
+          {items.map((item, idx) => {
+            const isActive = idx === activeIndex;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onSelect(idx)}
+                aria-label={`Jump to ${item.label}`}
+                className={`h-2 rounded-full transition-all cursor-pointer ${
+                  isActive
+                    ? "w-7 bg-[#2563EB] shadow-xs"
+                    : "w-2 bg-[#D4CEC3]"
+                }`}
+              />
+            );
+          })}
+        </div>
+      ) : (
+        <>
+          <button
+            type="button"
+            onClick={() => onSelect(Math.max(0, activeIndex - 1))}
+            disabled={activeIndex === 0}
+            aria-label={`Previous ${itemNoun}`}
+            className="w-8 h-8 rounded-lg skeuo-btn-ivory flex items-center justify-center text-[#18181B] disabled:opacity-40 cursor-pointer shrink-0"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+          <div className="w-32 h-2 rounded-full bg-[#E5DFD5] overflow-hidden">
+            <div
+              className="h-full rounded-full bg-[#2563EB] transition-all duration-300"
+              style={{
+                width: `${((activeIndex + 1) / items.length) * 100}%`,
+              }}
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              onSelect(Math.min(items.length - 1, activeIndex + 1))
+            }
+            disabled={activeIndex >= items.length - 1}
+            aria-label={`Next ${itemNoun}`}
+            className="w-8 h-8 rounded-lg skeuo-btn-ivory flex items-center justify-center text-[#18181B] disabled:opacity-40 cursor-pointer shrink-0"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        </>
+      )}
     </div>
   );
 };

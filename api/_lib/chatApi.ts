@@ -228,7 +228,7 @@ export async function handleChatRequest(request: Request) {
         && ("role" in item) && ("text" in item)
         && (item.role === "user" || item.role === "model")
         && typeof item.text === "string")
-      .slice(-6)
+      .slice(-12)
       .map((item) => ({ role: item.role, text: item.text.slice(0, 4000) }))
     : [];
   const conversationId = normalizeConversationId(payload.conversationId);

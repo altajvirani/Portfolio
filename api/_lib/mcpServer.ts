@@ -115,7 +115,7 @@ function startOAuthCallbackServer() {
 }
 
 const mcpServer = new McpServer({
-  name: "ai-portfolio",
+  name: "portfolio",
   version: "1.0.0",
 });
 

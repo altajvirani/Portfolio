@@ -79,7 +79,7 @@ export const LegalPage: React.FC<LegalPageProps> = ({ mode }) => {
     } else if (mode === "terms") {
       document.title = "Terms of Service | Altaj Virani";
     } else {
-      document.title = "404 — Page Not Found | Altaj Virani";
+      document.title = "404: Page Not Found | Altaj Virani";
     }
     return () => {
       document.title = prevTitle;

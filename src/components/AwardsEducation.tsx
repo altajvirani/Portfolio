@@ -13,8 +13,6 @@ import {
   Mail,
   Building2,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import {
@@ -24,6 +22,7 @@ import {
 } from "../data/portfolioData.ts";
 import { HoverPopup } from "./HoverPopup.tsx";
 import { InteractiveEmphasis, MagneticTitle } from "./InteractiveText.tsx";
+import { MobileDeckPagination } from "./TactileUI.tsx";
 import {
   getRandomEduColorThemes,
   EDU_COLOR_THEMES,
@@ -648,18 +647,24 @@ export const AwardsEducation: React.FC = () => {
                       </div>
                     </div>
 
-                    <p className="text-xs sm:text-sm text-[#27272A] leading-relaxed font-sans font-medium">
+                    <p
+                      title={award.reason}
+                      className="text-xs sm:text-sm text-[#27272A] leading-relaxed font-sans font-medium line-clamp-3 min-h-[3.6rem] sm:min-h-[4.25rem]"
+                    >
                       {award.reason}
                     </p>
                   </div>
 
-                  <div className="pt-3.5 border-t border-black/10 flex items-center justify-between gap-3 relative">
-                    <div className="min-w-0 flex-1 space-y-0.5">
-                      <div className="text-[11px] font-mono text-[#52525B] flex items-center gap-1.5 font-medium">
+                  <div className="pt-3.5 border-t border-black/10 flex items-center justify-between gap-2.5 sm:gap-3 relative">
+                    <div className="min-w-0 flex-1 space-y-0.5 min-h-[2.75rem] sm:min-h-[3rem] flex flex-col justify-center">
+                      <div className="text-[11px] font-mono text-[#52525B] flex items-center gap-1.5 font-medium truncate">
                         <Building2 className="w-3 h-3 text-[#71717A] shrink-0" />
-                        <span>{award.organization}</span>
+                        <span className="truncate">{award.organization}</span>
                       </div>
-                      <div className="text-xs font-mono font-semibold text-[#18181B] leading-snug">
+                      <div
+                        title={award.impactHighlight}
+                        className="text-[11px] sm:text-xs font-mono font-semibold text-[#18181B] leading-snug line-clamp-2"
+                      >
                         {award.impactHighlight}
                       </div>
                     </div>
@@ -674,7 +679,7 @@ export const AwardsEducation: React.FC = () => {
                               Verified Certificate
                             </div>
                             <p className="text-[11px] text-[#52525B] font-sans">
-                              {award.subtitle} ({award.date}) — opens official
+                              {award.subtitle} ({award.date}) · opens official
                               award record.
                             </p>
                           </div>
@@ -684,17 +689,19 @@ export const AwardsEducation: React.FC = () => {
                           href={award.documentUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className={`min-h-[36px] px-3 py-1.5 rounded-xl ${styles.ctaBtn} skeuo-sheen text-xs font-mono font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0`}
+                          aria-label={`View certificate for ${award.title}`}
+                          className={`min-h-[30px] sm:min-h-[36px] px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg sm:rounded-xl ${styles.ctaBtn} skeuo-sheen text-[10.5px] sm:text-xs font-mono font-bold inline-flex items-center gap-1 sm:gap-1.5 whitespace-nowrap shrink-0`}
                         >
-                          <FileText className="w-3.5 h-3.5" />
-                          <span>Certificate</span>
-                          <ExternalLink className="w-3 h-3" />
+                          <FileText className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+                          <span className="sm:hidden">View</span>
+                          <span className="hidden sm:inline">Certificate</span>
+                          <ExternalLink className="w-2.5 h-2.5 sm:w-3 sm:h-3 shrink-0" />
                         </a>
                       </HoverPopup>
                     ) : (
                       <HoverPopup
                         align="right"
-                        className="ml-auto shrink-0"
+                        className="shrink-0"
                         content={
                           <div className="space-y-1 text-xs font-mono">
                             <div className={`font-bold ${styles.accentText}`}>
@@ -708,9 +715,12 @@ export const AwardsEducation: React.FC = () => {
                         }
                       >
                         <span
-                          className={`text-[11px] font-mono font-bold px-2.5 py-1 rounded-lg border shadow-xs ${styles.badge} cursor-default`}
+                          className={`text-[10px] sm:text-[11px] font-mono font-bold px-2 py-1 sm:px-2.5 rounded-lg border shadow-xs ${styles.badge} cursor-default whitespace-nowrap shrink-0`}
                         >
-                          Nominated Distinction
+                          <span className="sm:hidden">Nominated</span>
+                          <span className="hidden sm:inline">
+                            Nominated Distinction
+                          </span>
                         </span>
                       </HoverPopup>
                     )}
@@ -720,43 +730,14 @@ export const AwardsEducation: React.FC = () => {
             })}
           </div>
 
-          {/* Mobile Awards Deck Navigation (auto-surfaces when > 4 awards) */}
-          {AWARDS_DATA.length > 4 && (
-            <div className="md:hidden flex items-center justify-center gap-3 pt-1">
-              <button
-                type="button"
-                onClick={() =>
-                  scrollAwardsDeckTo(Math.max(0, mobileAwardIdx - 1))
-                }
-                disabled={mobileAwardIdx === 0}
-                aria-label="Previous award"
-                className="w-8 h-8 rounded-lg skeuo-btn-ivory flex items-center justify-center text-[#18181B] disabled:opacity-40 cursor-pointer shrink-0"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <div className="w-32 h-2 rounded-full bg-[#E5DFD5] overflow-hidden">
-                <div
-                  className="h-full rounded-full bg-[#D97706] transition-all duration-300"
-                  style={{
-                    width: `${((mobileAwardIdx + 1) / AWARDS_DATA.length) * 100}%`,
-                  }}
-                />
-              </div>
-              <button
-                type="button"
-                onClick={() =>
-                  scrollAwardsDeckTo(
-                    Math.min(AWARDS_DATA.length - 1, mobileAwardIdx + 1),
-                  )
-                }
-                disabled={mobileAwardIdx >= AWARDS_DATA.length - 1}
-                aria-label="Next award"
-                className="w-8 h-8 rounded-lg skeuo-btn-ivory flex items-center justify-center text-[#18181B] disabled:opacity-40 cursor-pointer shrink-0"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-          )}
+          {/* Mobile Awards Quick-Jump Navigation (shared MobileDeckPagination) */}
+          <MobileDeckPagination
+            items={AWARDS_DATA.map((a) => ({ id: a.id, label: a.title }))}
+            activeIndex={mobileAwardIdx}
+            onSelect={scrollAwardsDeckTo}
+            itemNoun="award"
+            className="md:hidden"
+          />
 
           {/* Desktop Progressive Disclosure for Awards (auto-surfaces when > 6 awards) */}
           {hasMoreAwards && (

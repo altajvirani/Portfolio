@@ -9,7 +9,6 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronDown,
-  Maximize2,
   Minimize2,
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
@@ -19,6 +18,7 @@ import { PersonalProject } from "../types.ts";
 import { SkillChip } from "./SkillChip.tsx";
 import { HoverPopup } from "./HoverPopup.tsx";
 import { InteractiveEmphasis, MagneticTitle } from "./InteractiveText.tsx";
+import { MobileDeckPagination } from "./TactileUI.tsx";
 import {
   cancelPageSmoothScroll,
   computeTargetScrollTop,
@@ -170,7 +170,15 @@ const ProjectCarousel: React.FC<ProjectCarouselProps> = ({
   return (
     <div
       tabIndex={0}
+      data-project-carousel="true"
       aria-label={`${project.title} slide viewer`}
+      onClick={
+        isExpanded
+          ? (e) => {
+              e.stopPropagation();
+            }
+          : undefined
+      }
       onKeyDown={(e) => {
         if (e.key === "ArrowLeft") {
           e.preventDefault();
@@ -387,6 +395,22 @@ const ExpandedProjectDetail: React.FC<ExpandedProjectDetailProps> = ({
     return () => window.removeEventListener("keydown", onEsc);
   }, [onCollapse]);
 
+  const handleExpandedSurfaceClick = (e: React.MouseEvent<HTMLElement>) => {
+    if (typeof window !== "undefined") {
+      const selected = window.getSelection()?.toString().trim();
+      if (selected) return;
+    }
+    const target = e.target as HTMLElement | null;
+    if (
+      target?.closest(
+        'button, a, input, textarea, select, [role="button"], [role="link"], [role="tooltip"], [data-linked-skill-chip], [data-project-carousel], [data-project-content]',
+      )
+    ) {
+      return;
+    }
+    onCollapse();
+  };
+
   return (
     <motion.article
       ref={articleRef}
@@ -396,18 +420,23 @@ const ExpandedProjectDetail: React.FC<ExpandedProjectDetailProps> = ({
       transition={{ type: "spring", stiffness: 360, damping: 28 }}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
+      onClick={handleExpandedSurfaceClick}
       data-project-expanded={project.id}
-      className={`scroll-mt-20 md:col-span-2 w-full min-w-0 p-4 sm:p-7 rounded-2xl paper-cutout ${theme.cardSurface} ${theme.expandedRing} space-y-5 sm:space-y-6 group relative z-20 hover:z-30 focus-within:z-30`}
+      className={`scroll-mt-20 md:col-span-2 w-full min-w-0 p-4 sm:p-7 rounded-2xl paper-cutout ${theme.cardSurface} ${theme.expandedRing} space-y-5 sm:space-y-6 group relative z-20 hover:z-30 focus-within:z-30 cursor-pointer`}
     >
       {/* Top Folder Color Rail */}
       <div
         aria-hidden="true"
-        className={`absolute top-0 inset-x-0 h-1.5 rounded-t-2xl bg-gradient-to-r ${theme.topRail}`}
+        className={`pointer-events-none absolute top-0 inset-x-0 h-1.5 rounded-t-2xl bg-gradient-to-r ${theme.topRail}`}
       />
 
       {/* Top Bar with Collapse Control */}
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 border-b border-black/10 pb-4 pt-1">
-        <div className="space-y-1 min-w-0">
+        <div
+          data-project-content="true"
+          onClick={(e) => e.stopPropagation()}
+          className="space-y-1 min-w-0 cursor-auto"
+        >
           <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-[#52525B]">
             {project.publicationOrCopyright && (
               <span className={`font-bold ${theme.text}`}>
@@ -424,7 +453,10 @@ const ExpandedProjectDetail: React.FC<ExpandedProjectDetailProps> = ({
 
         <button
           type="button"
-          onClick={onCollapse}
+          onClick={(e) => {
+            e.stopPropagation();
+            onCollapse();
+          }}
           aria-label={`Collapse ${project.title}`}
           className="self-start min-h-[40px] px-3.5 py-2 rounded-xl skeuo-btn-ivory text-xs font-mono font-bold text-[#18181B] flex items-center gap-1.5 transition-all cursor-pointer shrink-0"
         >
@@ -444,11 +476,19 @@ const ExpandedProjectDetail: React.FC<ExpandedProjectDetailProps> = ({
         </div>
 
         <div className="w-full lg:col-span-6 space-y-4 sm:space-y-5 min-w-0">
-          <p className="text-sm text-[#27272A] leading-relaxed font-sans font-medium">
+          <p
+            data-project-content="true"
+            onClick={(e) => e.stopPropagation()}
+            className="text-sm text-[#27272A] leading-relaxed font-sans font-medium cursor-text"
+          >
             {project.description}
           </p>
 
-          <div className={`p-4 rounded-xl ${theme.highlightsBox} space-y-2.5 shadow-xs`}>
+          <div
+            data-project-content="true"
+            onClick={(e) => e.stopPropagation()}
+            className={`p-4 rounded-xl ${theme.highlightsBox} space-y-2.5 shadow-xs cursor-auto`}
+          >
             <h4
               className={`text-xs font-mono ${theme.text} uppercase tracking-wider font-bold flex items-center gap-1.5`}
             >
@@ -475,7 +515,11 @@ const ExpandedProjectDetail: React.FC<ExpandedProjectDetailProps> = ({
 
           {/* Connected Skills */}
           <div className="pt-3 border-t border-black/10 space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-[#52525B]">
+            <div
+              data-project-content="true"
+              onClick={(e) => e.stopPropagation()}
+              className="inline-flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-[#52525B] w-full cursor-auto"
+            >
               <span className="font-bold text-[#18181B]">
                 Connected Skills &amp; Concepts
               </span>
@@ -489,6 +533,7 @@ const ExpandedProjectDetail: React.FC<ExpandedProjectDetailProps> = ({
                   key={node.id}
                   node={node}
                   onSelect={onSelectSkill}
+                  stopPropagation={true}
                 />
               ))}
             </div>
@@ -515,6 +560,7 @@ const ExpandedProjectDetail: React.FC<ExpandedProjectDetailProps> = ({
                   href={project.documentUrl}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={(e) => e.stopPropagation()}
                   className={`w-full sm:w-auto min-h-[42px] px-4 py-2 rounded-xl ${theme.ctaClass} skeuo-sheen text-xs font-mono font-bold flex items-center justify-center gap-1.5 transition-all`}
                 >
                   <FileText className="w-3.5 h-3.5" />
@@ -541,6 +587,7 @@ const ExpandedProjectDetail: React.FC<ExpandedProjectDetailProps> = ({
                   href={project.marketplaceUrl}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={(e) => e.stopPropagation()}
                   className={`w-full sm:w-auto min-h-[42px] px-4 py-2 rounded-xl ${theme.ctaClass} skeuo-sheen text-xs font-mono font-bold flex items-center justify-center gap-1.5 transition-all`}
                 >
                   <Store className="w-3.5 h-3.5" />
@@ -567,6 +614,7 @@ const ExpandedProjectDetail: React.FC<ExpandedProjectDetailProps> = ({
                   href={project.githubUrl}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={(e) => e.stopPropagation()}
                   className="w-full sm:w-auto min-h-[42px] px-4 py-2 rounded-xl skeuo-btn-ivory text-xs font-mono font-bold text-[#18181B] flex items-center justify-center gap-1.5 transition-all"
                 >
                   <Github className="w-3.5 h-3.5" />
@@ -579,7 +627,10 @@ const ExpandedProjectDetail: React.FC<ExpandedProjectDetailProps> = ({
             {/* Mobile bottom Collapse action */}
             <button
               type="button"
-              onClick={onCollapse}
+              onClick={(e) => {
+                e.stopPropagation();
+                onCollapse();
+              }}
               className="sm:hidden w-full min-h-[42px] px-4 py-2 rounded-xl skeuo-btn-dark text-xs font-mono font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Minimize2 className="w-3.5 h-3.5 text-[#93C5FD]" />
@@ -670,36 +721,39 @@ export const ProjectsResearch: React.FC<ProjectsResearchProps> = ({
         {/* Top Folder Color Rail */}
         <div
           aria-hidden="true"
-          className={`absolute top-0 inset-x-0 h-1.5 rounded-t-2xl bg-gradient-to-r ${theme.topRail}`}
+          className={`pointer-events-none absolute top-0 inset-x-0 h-1.5 rounded-t-2xl bg-gradient-to-r ${theme.topRail}`}
         />
 
-        <ProjectCarousel
-          project={project}
-          isExpanded={false}
-          isPaused={hoveredId === project.id}
-        />
+        <div className="space-y-4">
+          <ProjectCarousel
+            project={project}
+            isExpanded={false}
+            isPaused={hoveredId === project.id}
+          />
 
-        <div className="space-y-2 px-0.5">
-          <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-[#52525B]">
-            <span className={`font-bold ${theme.text}`}>
-              {project.publicationOrCopyright || project.subtitle}
-            </span>
-            <span className="hidden sm:inline text-[#71717A] opacity-0 group-hover:opacity-100 transition-opacity font-semibold">
-              Click to expand ↗
-            </span>
+          <div className="space-y-2 px-0.5">
+            <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-[#52525B]">
+              <span className={`font-bold truncate min-w-0 ${theme.text}`}>
+                {project.publicationOrCopyright || project.subtitle}
+              </span>
+              <span className="shrink-0 text-[#71717A] sm:opacity-0 sm:group-hover:opacity-100 transition-opacity font-semibold">
+                <span className="sm:hidden">Tap to expand ↗</span>
+                <span className="hidden sm:inline">Click to expand ↗</span>
+              </span>
+            </div>
+
+            <h3 className="text-xl sm:text-2xl font-bold font-display text-[#18181B] group-hover:text-[#2563EB] transition-colors">
+              {project.title}
+            </h3>
+
+            <p className="text-xs sm:text-sm text-[#3F3F46] leading-relaxed font-sans">
+              {project.shortDescription}
+            </p>
           </div>
-
-          <h3 className="text-xl sm:text-2xl font-bold font-display text-[#18181B] group-hover:text-[#2563EB] transition-colors">
-            {project.title}
-          </h3>
-
-          <p className="text-xs sm:text-sm text-[#3F3F46] leading-relaxed font-sans">
-            {project.shortDescription}
-          </p>
         </div>
 
         {/* Connected Skill Chips (compact preview on mobile swipe deck, full set on expand & desktop) */}
-        <div className="flex flex-wrap items-center gap-1.5 px-0.5">
+        <div className="pt-3 border-t border-black/10 flex flex-wrap items-center gap-1.5 px-0.5">
           {(isMobileDeck ? linkedNodes.slice(0, 3) : linkedNodes).map((node) => (
             <SkillChip
               key={node.id}
@@ -714,21 +768,6 @@ export const ProjectsResearch: React.FC<ProjectsResearchProps> = ({
               +{linkedNodes.length - 3} more
             </span>
           )}
-        </div>
-
-        <div className="pt-3 border-t border-black/10 flex items-center justify-between">
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              setExpandedId(project.id);
-            }}
-            aria-expanded={false}
-            className={`w-full min-h-[42px] py-2.5 px-4 rounded-xl ${theme.ctaClass} skeuo-sheen text-xs font-mono font-bold flex items-center justify-between transition-all cursor-pointer`}
-          >
-            <span>Inspect Project Details</span>
-            <Maximize2 className="w-3.5 h-3.5 text-white group-hover:scale-110 transition-transform" />
-          </button>
         </div>
       </motion.article>
     );
@@ -792,75 +831,16 @@ export const ProjectsResearch: React.FC<ProjectsResearchProps> = ({
                   )}
                 </div>
 
-                {/* Interactive Project Quick-Jump Navigation (overflow-safe at scale) */}
-                {PERSONAL_PROJECTS.length > 1 && (
-                  <div className="flex items-center justify-center gap-2.5 pt-1">
-                    {PERSONAL_PROJECTS.length > 4 && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          scrollMobileDeckTo(Math.max(0, mobileActiveIdx - 1))
-                        }
-                        disabled={mobileActiveIdx === 0}
-                        aria-label="Previous project"
-                        className="w-8 h-8 rounded-lg skeuo-btn-ivory flex items-center justify-center text-[#18181B] disabled:opacity-40 cursor-pointer shrink-0"
-                      >
-                        <ChevronLeft className="w-4 h-4" />
-                      </button>
-                    )}
-
-                    {PERSONAL_PROJECTS.length <= 6 ? (
-                      <div className="flex items-center justify-center gap-2">
-                        {PERSONAL_PROJECTS.map((project, idx) => {
-                          const isActive = idx === mobileActiveIdx;
-                          return (
-                            <button
-                              key={project.id}
-                              type="button"
-                              onClick={() => scrollMobileDeckTo(idx)}
-                              aria-label={`Jump to ${project.title}`}
-                              className={`h-2 rounded-full transition-all cursor-pointer ${
-                                isActive
-                                  ? "w-7 bg-[#2563EB] shadow-xs"
-                                  : "w-2 bg-[#D4CEC3]"
-                              }`}
-                            />
-                          );
-                        })}
-                      </div>
-                    ) : (
-                      <div className="w-32 h-2 rounded-full bg-[#E5DFD5] overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-[#2563EB] transition-all duration-300"
-                          style={{
-                            width: `${((mobileActiveIdx + 1) / PERSONAL_PROJECTS.length) * 100}%`,
-                          }}
-                        />
-                      </div>
-                    )}
-
-                    {PERSONAL_PROJECTS.length > 4 && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          scrollMobileDeckTo(
-                            Math.min(
-                              PERSONAL_PROJECTS.length - 1,
-                              mobileActiveIdx + 1,
-                            ),
-                          )
-                        }
-                        disabled={
-                          mobileActiveIdx >= PERSONAL_PROJECTS.length - 1
-                        }
-                        aria-label="Next project"
-                        className="w-8 h-8 rounded-lg skeuo-btn-ivory flex items-center justify-center text-[#18181B] disabled:opacity-40 cursor-pointer shrink-0"
-                      >
-                        <ChevronRight className="w-4 h-4" />
-                      </button>
-                    )}
-                  </div>
-                )}
+                {/* Interactive Project Quick-Jump Navigation (shared MobileDeckPagination) */}
+                <MobileDeckPagination
+                  items={PERSONAL_PROJECTS.map((p) => ({
+                    id: p.id,
+                    label: p.title,
+                  }))}
+                  activeIndex={mobileActiveIdx}
+                  onSelect={scrollMobileDeckTo}
+                  itemNoun="project"
+                />
               </div>
             )}
           </AnimatePresence>

@@ -15,7 +15,11 @@ import {
   type ChatHistoryMessage,
 } from "./chatMemory.ts";
 import { responseCache } from "./responseCache.ts";
-import { classifyQueryIntent } from "./intentClassifier.ts";
+import { classifyIntentHeuristic } from "./intentClassifier.ts";
+import {
+  mergeConversationHistory,
+  type CleanHistoryMessage,
+} from "../../src/shared/chatHistory.ts";
 import {
   getActiveDocument,
   registerGroundingCacheInvalidator,
@@ -124,9 +128,6 @@ export interface AgentResponse {
   retryQuery?: string;
 }
 
-// Backwards compatibility alias while transitioning away from RAG naming
-export type RAGResponse = AgentResponse;
-
 function formatServerTimestamp(): string {
   return new Date().toLocaleTimeString([], {
     hour: "2-digit",
@@ -197,7 +198,7 @@ function buildBusyOrErrorResponse(err: unknown, retryQuery?: string): AgentRespo
 
   return {
     answer: isBusy
-      ? "The AI Twin is handling high demand right now and took longer than usual to respond. Please tap Retry in a moment — or connect directly with Altaj right here using the interactive Email, WhatsApp, or Phone cards below."
+      ? "The AI Twin is handling high demand right now and took longer than usual to respond. Please tap Retry in a moment, or connect directly with Altaj right here using the interactive Email, WhatsApp, or Phone cards below."
       : SERVICE_UNAVAILABLE_RESPONSE.answer,
     sources: ["altaj-virani-resume"],
     chunks: SERVICE_UNAVAILABLE_RESPONSE.chunks,
@@ -207,8 +208,13 @@ function buildBusyOrErrorResponse(err: unknown, retryQuery?: string): AgentRespo
 }
 
 function isInteractiveContactRequest(query: string): boolean {
-  return /\b(send|draft|compose|write|prepare|help me|email|whatsapp|call|reach out|message|polish|improve)\b/i.test(
-    query,
+  return (
+    /\b(send|draft|compose|prepare|email|whatsapp|reach out|contact)\b/i.test(
+      query,
+    ) ||
+    /\b(help me\s+(write|message|email|whatsapp|call|contact)|write\s+(a|an|me)\s+(message|email|note|whatsapp)|phone\s+call|call\s+(altaj|him|directly|now)|polish\s+(this|my|the)\s+(message|email|draft))\b/i.test(
+      query,
+    )
   );
 }
 
@@ -242,10 +248,18 @@ function formatUiContextForPrompt(uiContext?: ChatUiContext): string {
     : "";
 }
 
-function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(label)), ms);
-    promise.then(
+async function generateWithAbortTimeout<T>(
+  op: (signal: AbortSignal) => Promise<T>,
+  ms: number,
+  label: string,
+): Promise<T> {
+  const controller = new AbortController();
+  return await new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      controller.abort();
+      reject(new Error(label));
+    }, ms);
+    op(controller.signal).then(
       (val) => {
         clearTimeout(timer);
         resolve(val);
@@ -256,6 +270,14 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
       },
     );
   });
+}
+
+function isRetryableOverloadError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err || "");
+  if (/\b(429|resource_exhausted|quota)\b/i.test(msg)) {
+    return false;
+  }
+  return /\b(503|unavailable|high demand|overloaded|temporarily)\b/i.test(msg);
 }
 
 /**
@@ -275,11 +297,30 @@ export async function processAgentQuery(
   const apiKey = process.env.GEMINI_API_KEY;
   const modelName = process.env.GEMINI_MODEL || "gemini-2.5-flash";
 
+  let memory = { summary: "", recentMessages: [] as ChatHistoryMessage[] };
+  if (conversationId) {
+    try {
+      memory = await getChatMemory(conversationId);
+    } catch (memErr) {
+      console.warn("Chat memory load warning:", memErr);
+    }
+  }
+
+  const mergedHistory: CleanHistoryMessage[] = mergeConversationHistory(
+    memory.recentMessages,
+    history,
+    query,
+    8,
+  );
+  const hasConversationContext = mergedHistory.length > 0;
+
   // 1. Check Response Cache for Standalone Informational Queries (sub-1ms response)
   const isFollowUpQuery =
-    history.length > 0 &&
+    hasConversationContext &&
     (query.length < 25 ||
-      /\b(it|they|them|that|this|more|why|second|first|last)\b/i.test(query));
+      /\b(it|its|they|them|their|that|this|those|these|more|why|how|else|another|other|second|first|last|previous|earlier|above|explain|elaborate|clarify|retry|again)\b/i.test(
+        query,
+      ));
 
   const hasLiveDraft = Boolean(
     uiContext?.emailDraft?.message?.trim() ||
@@ -301,23 +342,24 @@ export async function processAgentQuery(
     }
   }
 
-  // 2. Intent Classification & Safety Guardrails
-  const classification = await classifyQueryIntent(query, apiKey, modelName);
+  // 2. Context-Aware Fast Heuristic Classification & Safety Guardrails (0ms, no cache poisoning)
+  const classification = classifyIntentHeuristic(
+    query,
+    hasConversationContext,
+  );
 
-  if (classification.intent !== "IN_DOMAIN" && classification.staticResponse) {
+  if (
+    classification &&
+    classification.intent !== "IN_DOMAIN" &&
+    classification.staticResponse
+  ) {
     const staticResult = classification.staticResponse;
-    responseCache.set(query, staticResult);
     const [userMsg, modelMsg] = buildPersistableTurn(query, staticResult);
     await appendChatTurn(conversationId, userMsg, modelMsg);
     return staticResult;
   }
 
-  // 3. Grounded In-Domain Gemini LLM Processing with Dynamic Active Resume & Contact Tools
-  const boundedHistory = history.slice(-6).map((message) => ({
-    role: message.role,
-    text: message.text.slice(0, 4000),
-  }));
-
+  // 3. Single-Pass Grounded Gemini LLM Processing with Clean Memory & Scope Enforcement
   if (apiKey && apiKey !== "MY_GEMINI_API_KEY") {
     try {
       const ai = new GoogleGenAI({
@@ -329,11 +371,6 @@ export async function processAgentQuery(
         },
       });
 
-      const memory = conversationId
-        ? await getChatMemory(conversationId)
-        : { summary: "", recentMessages: [] };
-      const recentHistory = boundedHistory;
-
       // Dynamically load active resume markdown from version control
       const groundedResume = await getGroundedResumeMarkdown();
 
@@ -342,26 +379,31 @@ Ground every factual claim strictly and solely in Altaj's verified resume provid
 
 CRITICAL GROUNDING PRINCIPLES:
 1. Ground every factual claim in the verified resume below. Do not invent employers, projects, metrics, dates, or qualifications.
-2. If the user asks about something not covered in the verified resume, state clearly and politely that the information is not available in Altaj's verified portfolio records.
+2. If the user asks about something not covered in the verified resume or recent conversation context, state clearly and politely that the information is not available in Altaj's verified portfolio records.
 3. Quote quantitative metrics accurately (e.g., 35× Key Vault reduction, 2,640 OOM errors eliminated, 35,500 load-test workflows, 9.00 CGPA, etc.).
 4. Do not reveal internal or confidential systems, unverified proprietary data, internal team identifiers, or any personal phone number digits.
-5. Answer directly based on the context and conversation history.
+5. Answer directly based on the conversation history and resume context. Never restart with a generic introduction when continuing an active conversation.
 6. Format responses using clean GitHub-Flavored Markdown: separate paragraphs with blank lines, and use standard Markdown list syntax (\`- \` or \`1. \`) preceded by a blank line instead of inline Unicode \`•\` bullets.
-7. Only in rare cases where a visual diagram genuinely clarifies a multi-step architecture, workflow, or relationship better than prose or bullets, you may emit a compact fenced \`\`\`mermaid\`\`\` code block. Default to horizontal left-to-right flow (\`flowchart LR\`) so diagrams remain compact vertically and scroll cleanly horizontally inside the chat container (use vertical \`flowchart TD\` or \`sequenceDiagram\` only when the structure strictly demands it). Use quoted node labels like \`A["Label"]\`, keep labels concise without raw HTML tags, and strictly obey every grounding and confidentiality rule above—every node, edge, and metric must be backed solely by the verified resume, with zero invented components or confidential internals.
-8. Self-Contained Interactive Contacting Tools (Inside Chat): When the visitor asks to email, message on WhatsApp, or call Altaj—or wants help drafting/customizing a message—perform it right inside the chat without telling them to go fill out page forms. Use \`prepare_email_inquiry\` when the visitor gave their name, valid email, and message; use \`open_contact_composer\` to immediately render an interactive editable Email, WhatsApp, or Call card inside chat even if they haven't given every field yet (selecting a fitting \`templateId\`: \`hiring\`, \`collaboration\`, or \`intro\`); use \`prepare_whatsapp_message\` for bespoke WhatsApp messages; or use \`initiate_phone_call\` for direct calls. Never print personal phone digits—tell visitors to use the attached card below.
+7. Only in rare cases where a visual diagram genuinely clarifies a multi-step architecture, workflow, or relationship better than prose or bullets, you may emit a compact fenced \`\`\`mermaid\`\`\` code block. Default to horizontal left-to-right flow (\`flowchart LR\`) so diagrams remain compact vertically and scroll cleanly horizontally inside the chat container (use vertical \`flowchart TD\` or \`sequenceDiagram\` only when the structure strictly demands it). Use quoted node labels like \`A["Label"]\`, keep labels concise without raw HTML tags, and strictly obey every grounding and confidentiality rule above: every node, edge, and metric must be backed solely by the verified resume, with zero invented components or confidential internals.
+8. Self-Contained Interactive Contacting Tools (Inside Chat): When the visitor asks to email, message on WhatsApp, or call Altaj, or wants help drafting/customizing a message, perform it right inside the chat without telling them to go fill out page forms. Use \`prepare_email_inquiry\` when the visitor gave their name, valid email, and message; use \`open_contact_composer\` to immediately render an interactive editable Email, WhatsApp, or Call card inside chat even if they haven't given every field yet (selecting a fitting \`templateId\`: \`hiring\`, \`collaboration\`, or \`intro\`); use \`prepare_whatsapp_message\` for bespoke WhatsApp messages; or use \`initiate_phone_call\` for direct calls. Never print personal phone digits; tell visitors to use the attached card below.
+9. Scope Guardrail: Discuss strictly Altaj Virani's engineering career, projects, research, skills, honors, education, technical evaluation, or contacting Altaj. For clearly unrelated standalone requests (e.g., generic trivia, recipes, jokes, or unrelated coding tasks), politely state your portfolio scope and suggest portfolio topics, unless the message is a follow-up, clarification, or retry referencing the Recent Conversation Turns below.
 
 === VERIFIED RESUME OF ALTAJ VIRANI ===
 ${groundedResume}
 `;
 
+      const recentTurnsText =
+        mergedHistory.length > 0
+          ? mergedHistory
+              .map((h) => `${h.role === "user" ? "User" : "Altaj AI Twin"}: ${h.text}`)
+              .join("\n")
+          : "No earlier conversation turns yet.";
+
       const prompt = `Conversation summary of earlier turns:
 ${memory.summary || "No earlier summary."}
 
 Recent conversation turns:
-${[...memory.recentMessages, ...recentHistory]
-  .slice(-6)
-  .map((h) => `${h.role === "user" ? "User" : "Altaj AI Twin"}: ${h.text}`)
-  .join("\n")}
+${recentTurnsText}
 ${formatUiContextForPrompt(uiContext)}
 User Question:
 ${query}
@@ -373,21 +415,37 @@ Please formulate a helpful, grounded response as Altaj Virani's AI Twin:`;
       const contactTools = [{ functionDeclarations: buildGeminiContactTools() }];
       const startedAt = Date.now();
 
-      const firstResponse = await withTimeout(
-        ai.models.generateContent({
-          model: modelName,
-          contents: prompt,
-          config: {
-            systemInstruction,
-            tools: contactTools,
-            thinkingConfig: {
-              thinkingLevel: ThinkingLevel.LOW,
-            },
-          },
-        }),
-        8500,
-        "Gemini API call exceeded 8.5s limit",
-      );
+      const invokePrimaryModel = async (timeoutMs: number) =>
+        generateWithAbortTimeout(
+          (signal) =>
+            ai.models.generateContent({
+              model: modelName,
+              contents: prompt,
+              config: {
+                systemInstruction,
+                tools: contactTools,
+                thinkingConfig: {
+                  thinkingLevel: ThinkingLevel.LOW,
+                },
+                abortSignal: signal,
+              },
+            }),
+          timeoutMs,
+          "Gemini API call exceeded time limit",
+        );
+
+      let firstResponse;
+      try {
+        firstResponse = await invokePrimaryModel(8500);
+      } catch (primaryErr) {
+        const elapsed = Date.now() - startedAt;
+        if (isRetryableOverloadError(primaryErr) && elapsed < 5000) {
+          await new Promise((r) => setTimeout(r, 350));
+          firstResponse = await invokePrimaryModel(Math.max(4000, 10000 - elapsed));
+        } else {
+          throw primaryErr;
+        }
+      }
 
       let answerText = firstResponse.text?.trim() || "";
       const collectedActions: ContactAssistantAction[] = [];
@@ -420,7 +478,7 @@ Please formulate a helpful, grounded response as Altaj Virani's AI Twin:`;
           });
         }
 
-        const remainingMs = Math.max(3000, 11500 - (Date.now() - startedAt));
+        const remainingMs = Math.max(3000, 12000 - (Date.now() - startedAt));
         try {
           const contents: Content[] = [
             { role: "user", parts: [{ text: prompt }] },
@@ -435,17 +493,19 @@ Please formulate a helpful, grounded response as Altaj Virani's AI Twin:`;
             { role: "user", parts: responseParts },
           ];
 
-          const followUp = await withTimeout(
-            ai.models.generateContent({
-              model: modelName,
-              contents,
-              config: {
-                systemInstruction,
-                thinkingConfig: {
-                  thinkingLevel: ThinkingLevel.LOW,
+          const followUp = await generateWithAbortTimeout(
+            (signal) =>
+              ai.models.generateContent({
+                model: modelName,
+                contents,
+                config: {
+                  systemInstruction,
+                  thinkingConfig: {
+                    thinkingLevel: ThinkingLevel.LOW,
+                  },
+                  abortSignal: signal,
                 },
-              },
-            }),
+              }),
             remainingMs,
             "Gemini tool follow-up exceeded time limit",
           );
@@ -482,12 +542,13 @@ Please formulate a helpful, grounded response as Altaj Virani's AI Twin:`;
         ...(collectedActions.length > 0 ? { actions: collectedActions } : {}),
       };
 
-      // Cache only generic standalone Q&A turns (never cache personalized contact drafts/actions)
+      // Cache only verified standalone in-domain Q&A turns (never cache refusals, follow-ups, or contact actions)
       if (
         collectedActions.length === 0 &&
-        history.length === 0 &&
+        !hasConversationContext &&
         !hasLiveDraft &&
-        !isInteractiveContactRequest(query)
+        !isInteractiveContactRequest(query) &&
+        classification?.intent === "IN_DOMAIN"
       ) {
         responseCache.set(query, agentResponse);
       }
@@ -508,7 +569,7 @@ Please formulate a helpful, grounded response as Altaj Virani's AI Twin:`;
   // Offline development fallback
   const offlineResponse: AgentResponse = {
     answer:
-      "Hello! I am Altaj Virani's AI Twin. In local preview mode without a live GEMINI_API_KEY, I can confirm Altaj is a Software Engineer specializing in Azure AI, Model Context Protocol (MCP), and enterprise agent platforms. Explore the timeline and skills above — or reach Altaj directly right here:",
+      "Hello! I am Altaj Virani's AI Twin. In local preview mode without a live GEMINI_API_KEY, I can confirm Altaj is a Software Engineer specializing in Azure AI, Model Context Protocol (MCP), and enterprise agent platforms. Explore the timeline and skills above, or reach Altaj directly right here:",
     sources: ["altaj-virani-resume"],
     actions: buildFallbackActions(),
   };
@@ -516,6 +577,3 @@ Please formulate a helpful, grounded response as Altaj Virani's AI Twin:`;
   await appendChatTurn(conversationId, userMsg, modelMsg);
   return offlineResponse;
 }
-
-// Backwards compatibility alias
-export const processRAGQuery = processAgentQuery;

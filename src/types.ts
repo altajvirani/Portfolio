@@ -105,5 +105,6 @@ export interface ChatMessage {
   sources?: string[];
   actions?: ContactAssistantAction[];
   retryQuery?: string;
+  isError?: boolean;
   timestamp: string;
 }

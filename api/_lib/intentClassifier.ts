@@ -1,5 +1,6 @@
 import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import type { AgentResponse } from "./groundingEngine.ts";
+import type { CleanHistoryMessage } from "../../src/shared/chatHistory.ts";
 
 export type QueryIntent =
   "GREETING" | "SECURITY_GUARDRAIL" | "IN_DOMAIN" | "OUT_OF_DOMAIN";
@@ -71,6 +72,7 @@ Please feel free to ask about:
 // Tier 1 Fast Regex / Heuristics Check (0ms, zero tokens)
 export function classifyIntentHeuristic(
   query: string,
+  hasConversationContext: boolean = false,
 ): IntentClassificationResult | null {
   const q = query.trim().toLowerCase();
 
@@ -109,6 +111,7 @@ export function classifyIntentHeuristic(
     "altaj",
     "virani",
     "ltm",
+    "ltimindtree",
     "msbu",
     "snapwright",
     "nivesh",
@@ -123,11 +126,18 @@ export function classifyIntentHeuristic(
     "problem solver",
     "hi-five",
     "super crew",
+    "coach badge",
     "vidyavardhini",
     "resume",
     "experience",
+    "work",
+    "company",
     "project",
+    "projects",
     "award",
+    "awards",
+    "honor",
+    "honors",
     "education",
     "contact",
     "email",
@@ -142,8 +152,10 @@ export function classifyIntentHeuristic(
     "model context protocol",
     "agentic",
     "cgpa",
-    "b.e.",
+    "degree",
+    "engineering",
     "azure",
+    "foundry",
     "fastapi",
     "kql",
     "adx",
@@ -151,7 +163,10 @@ export function classifyIntentHeuristic(
     "ssrf",
     "owasp",
     "certification",
+    "certifications",
     "skills",
+    "stack",
+    "architecture",
     "portfolio",
     "hire",
     "hiring",
@@ -159,8 +174,26 @@ export function classifyIntentHeuristic(
     "job",
     "role",
     "career",
-    "tech stack",
+    "tech",
     "background",
+    "rag",
+    "llm",
+    "ai",
+    "cloud",
+    "docker",
+    "python",
+    "typescript",
+    "dotnet",
+    "sql",
+    "vscode",
+    "extension",
+    "paper",
+    "research",
+    "copyright",
+    "security",
+    "testing",
+    "optimization",
+    "performance",
   ];
 
   const hasInDomainKeyword = inDomainKeywords.some((kw) =>
@@ -187,7 +220,10 @@ export function classifyIntentHeuristic(
     /\b(medical advice|symptoms of (cancer|covid|flu)|legal advice)\b/i,
   ];
 
-  if (obviousOutOfDomainPatterns.some((pattern) => pattern.test(q))) {
+  if (
+    obviousOutOfDomainPatterns.some((pattern) => pattern.test(q)) &&
+    (!hasConversationContext || !/\b(he|his|him|altaj|that|this)\b/i.test(q))
+  ) {
     return {
       intent: "OUT_OF_DOMAIN",
       reason: "Matched obvious out-of-domain query pattern",
@@ -195,16 +231,19 @@ export function classifyIntentHeuristic(
     };
   }
 
-  // Ambiguous query: requires Tier 2 Dedicated LLM classification
+  // Ambiguous query: requires Tier 2 classification or grounded single-pass verification
   return null;
 }
 
-// Tier 2 Dedicated LLM Classification (Gemini Flash Lite)
+// Tier 2 Dedicated LLM Classification (Context-aware)
 export async function classifyIntentWithLLM(
   query: string,
   apiKey: string,
-  modelName: string = "gemini-3.5-flash-lite",
+  modelName: string = "gemini-2.5-flash",
+  history: readonly CleanHistoryMessage[] = [],
 ): Promise<IntentClassificationResult> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 3500);
   try {
     const ai = new GoogleGenAI({
       apiKey,
@@ -220,40 +259,39 @@ Your sole job is to classify the user's message as IN_DOMAIN or OUT_OF_DOMAIN.
 
 IN_DOMAIN criteria:
 - Inquiries about Altaj Virani, his engineering background, work history, projects, software architecture, technical skills, certifications, education, honors, research papers, publications, or contact information.
+- Conversational follow-ups, clarifications, or requests to elaborate/re-try referring to the recent conversation turns below.
 - Technical inquiries, software engineering discussions, cloud infrastructure (Azure, Docker, KQL), agentic AI, MCP, or testing frameworks relevant to evaluating Altaj for technical roles, consulting, or engineering collaboration.
 
 OUT_OF_DOMAIN criteria:
-- General knowledge, world facts, geography, trivia, history, celebrities, sports, pop culture.
-- General school homework, non-portfolio math problem solving, general recipes, translation, unrelated creative writing (poems, bedtime stories).
-- General coding assistance completely unattached to Altaj's background or portfolio evaluation (e.g. "Write me an AWS Lambda script for an e-commerce cart").
+- Unrelated general knowledge, world facts, geography, trivia, history, celebrities, sports, pop culture.
+- Unrelated school homework, non-portfolio math problem solving, recipes, translation, unrelated creative writing (poems, bedtime stories).
+- Standalone general coding assistance completely unattached to Altaj's background or portfolio evaluation (e.g. "Write me an AWS Lambda script for an e-commerce cart").
 - Inappropriate, offensive, or controversial topics.
 
 Respond ONLY with valid JSON in this format:
 {"intent": "IN_DOMAIN" | "OUT_OF_DOMAIN", "reason": "concise explanation"}`;
 
-    const classificationPromise = ai.models.generateContent({
+    const historyContext =
+      history.length > 0
+        ? `Recent conversation turns:\n${history
+            .slice(-4)
+            .map((h) => `${h.role === "user" ? "User" : "Altaj AI Twin"}: ${h.text.slice(0, 400)}`)
+            .join("\n")}\n\n`
+        : "";
+
+    const response = await ai.models.generateContent({
       model: modelName,
-      contents: `User Query to Classify: "${query}"`,
+      contents: `${historyContext}User Query to Classify: "${query}"`,
       config: {
         systemInstruction,
         responseMimeType: "application/json",
         thinkingConfig: {
           thinkingLevel: ThinkingLevel.LOW,
         },
+        abortSignal: controller.signal,
       },
     });
 
-    const timeoutPromise = new Promise<never>((_, reject) =>
-      setTimeout(
-        () => reject(new Error("Intent classification timed out")),
-        2500,
-      ),
-    );
-
-    const response = await Promise.race([
-      classificationPromise,
-      timeoutPromise,
-    ]);
     const text = response.text?.trim() || "";
     const parsed = JSON.parse(text) as { intent?: string; reason?: string };
 
@@ -279,6 +317,8 @@ Respond ONLY with valid JSON in this format:
       intent: "IN_DOMAIN",
       reason: "Failsafe default: IN_DOMAIN",
     };
+  } finally {
+    clearTimeout(timeout);
   }
 }
 
@@ -287,16 +327,17 @@ export async function classifyQueryIntent(
   query: string,
   apiKey?: string,
   modelName?: string,
+  history: readonly CleanHistoryMessage[] = [],
 ): Promise<IntentClassificationResult> {
   // 1. Fast Tier 1 Heuristics
-  const heuristicResult = classifyIntentHeuristic(query);
+  const heuristicResult = classifyIntentHeuristic(query, history.length > 0);
   if (heuristicResult) {
     return heuristicResult;
   }
 
-  // 2. If API key is available, run Tier 2 Dedicated LLM Classifier
+  // 2. If API key is available, run Tier 2 Context-Aware LLM Classifier
   if (apiKey && apiKey !== "MY_GEMINI_API_KEY") {
-    return await classifyIntentWithLLM(query, apiKey, modelName);
+    return await classifyIntentWithLLM(query, apiKey, modelName, history);
   }
 
   // 3. Fallback: treat as IN_DOMAIN

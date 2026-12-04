@@ -67,7 +67,7 @@ export const Hero: React.FC<HeroProps> = ({ onSelectSkill }) => {
             transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
             className="flex-1 space-y-4 sm:space-y-6 text-center md:text-left"
           >
-            {/* Slim Responsive Role Pill — compact sizing on mobile screens */}
+            {/* Slim Responsive Role Pill: compact sizing on mobile screens */}
             <motion.div
               whileHover={{ y: -2, rotate: -0.5, scale: 1.02 }}
               transition={{ type: "spring", stiffness: 420, damping: 24 }}
@@ -122,7 +122,7 @@ export const Hero: React.FC<HeroProps> = ({ onSelectSkill }) => {
             {/* Concise Pitch */}
             <p className="text-sm sm:text-base text-[#3F3F46] leading-relaxed max-w-xl mx-auto md:mx-0 font-sans">
               Software Engineer focused on agentic AI platforms, cloud
-              reliability, and distributed systems—turning{" "}
+              reliability, and distributed systems, turning{" "}
               <InteractiveEmphasis
                 tone="mint"
                 className="font-sans not-italic font-semibold text-[#065F46]"

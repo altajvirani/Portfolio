@@ -58,7 +58,7 @@
 #### Microsoft Power Apps Engineering | QA & Developer Tooling (09/2024 – 06/2025)
 
 - Supported engineering quality, reliability, and validation across Microsoft Copilot Studio and Power Platform across features, releases, environments, and geographical regions.
-- Re-engineered test infrastructure by architecting a singleton page factory pattern—eliminating memory leaks—and automating 200+ test cases via Playwright TypeScript, boosting smoke coverage from 25% to 85% and pass rates to 70%.
+- Re-engineered test infrastructure by architecting a singleton page factory pattern (eliminating memory leaks) and automating 200+ test cases via Playwright TypeScript, boosting smoke coverage from 25% to 85% and pass rates to 70%.
 - Developed a custom VS Code extension to automate Page Object Model (POM) generation and maintenance, alongside a C# certificate authentication module serving 20+ QA testers.
 - Contributed to Microsoft Bot Framework SDK validation, conversational AI module enhancements, and developed Python tooling for developer workflows, structured references, and documentation.
 
@@ -91,40 +91,40 @@
 
 ## SKILLS
 
-- **Programming Languages** — Python, TypeScript, JavaScript, C#, PowerShell, SQL, KQL, Java
-- **Frameworks & Libraries** — .NET, ASP.NET Core, Entity Framework, Pandas, NumPy, OpenPyXL, VS Code Extensions, NLTK, Transformers
-- **AI & Automation** — Retrieval Augmented Generation (RAG), Vector Databases & Embeddings, LangChain, Azure AI Foundry, Azure AI Search, Azure OpenAI SDK, GitHub Copilot SDK, Model Context Protocol (MCP), Microsoft Copilot Studio, Microsoft Power Automate, Prompt Engineering
-- **Cloud & Deployment** — Azure Functions, Azure Container Apps, Azure Service Bus, Azure Event Hubs, Azure Key Vault, Azure Data Explorer, Azure CLI, Docker
-- **Database Systems** — MS SQL Server, MongoDB, Firebase
-- **Frontend** — HTML, CSS, Bootstrap, React, Recoil, Redux, ContextAPI, Tailwind, DaisyUI
-- **Backend** — FastAPI, Flask, Node.js, Express.js, REST APIs, Microservices
-- **Testing & QA** — Playwright (TypeScript), xUnit
-- **IDEs, Tools & Utilities** — VS Code, Postman, Git/GitHub, Application Insights, Azure DevOps, IcM
+- **Programming Languages:** Python, TypeScript, JavaScript, C#, PowerShell, SQL, KQL, Java
+- **Frameworks & Libraries:** .NET, ASP.NET Core, Entity Framework, Pandas, NumPy, OpenPyXL, VS Code Extensions, NLTK, Transformers
+- **AI & Automation:** Retrieval Augmented Generation (RAG), Vector Databases & Embeddings, LangChain, Azure AI Foundry, Azure AI Search, Azure OpenAI SDK, GitHub Copilot SDK, Model Context Protocol (MCP), Microsoft Copilot Studio, Microsoft Power Automate, Prompt Engineering
+- **Cloud & Deployment:** Azure Functions, Azure Container Apps, Azure Service Bus, Azure Event Hubs, Azure Key Vault, Azure Data Explorer, Azure CLI, Docker
+- **Database Systems:** MS SQL Server, MongoDB, Firebase
+- **Frontend:** HTML, CSS, Bootstrap, React, Recoil, Redux, ContextAPI, Tailwind, DaisyUI
+- **Backend:** FastAPI, Flask, Node.js, Express.js, REST APIs, Microservices
+- **Testing & QA:** Playwright (TypeScript), xUnit
+- **IDEs, Tools & Utilities:** VS Code, Postman, Git/GitHub, Application Insights, Azure DevOps, IcM
 
 ---
 
 ## AWARDS
 
-- [**Coach Badge**](https://drive.google.com/file/d/1WMk7V2mbGI74AZNZn8xqojxuSleQTN_A/view?usp=drive_link) — LTM | 11/2026  
+- [**Coach Badge**](https://drive.google.com/file/d/1a1hQ3X9-l8KXKs-wOPoRpuokUYnoS0y-/view?usp=drive_link) | LTM | 11/2026  
   Recognized for consistent hard work, dedication, and dependable support across ongoing deliverables. Appreciated for contributing to a collaborative environment and maintaining steady execution on team priorities.
 
-- [**Problem Solver Badge**](https://drive.google.com/file/d/1m4M4VoOUs_BizSTil0vJ-AnBmL4ECze9/view?usp=drive_link) — LTM | 09/2026  
+- [**Problem Solver Badge**](https://drive.google.com/file/d/1m4M4VoOUs_BizSTil0vJ-AnBmL4ECze9/view?usp=drive_link) | LTM | 09/2026  
   Nominated for contributions to Azure Networking's enterprise agentic AI operations platform and internal AI initiatives. Recognized for developing innovative solutions to critical technical challenges and earning stakeholder confidence through impactful delivery.
 
-- [**Hi-Five Spot Award**](https://drive.google.com/file/d/18K2sELoqpOP2vz0gN2iA98Z_g0hWm1qD/view?usp=drive_link) — LTM | 11/2025  
+- [**Hi-Five Spot Award**](https://drive.google.com/file/d/18K2sELoqpOP2vz0gN2iA98Z_g0hWm1qD/view?usp=drive_link) | LTM | 11/2025  
   Recognized for consistently exceeding expectations by demonstrating exceptional innovation in developing AI use cases, resulting in impactful outcomes that highlighted both technical and collaborative strengths.
 
-- [**Super Crew Spot Award**](https://drive.google.com/file/d/1vt7842TyYoa6MsA7CXNONp2AQxTDPuyT/view?usp=drive_link) — LTM | 08/2025  
+- [**Super Crew Spot Award**](https://drive.google.com/file/d/1vt7842TyYoa6MsA7CXNONp2AQxTDPuyT/view?usp=drive_link) | LTM | 08/2025  
   Awarded along with the team for outstanding efforts in architecting and deploying compliant, enterprise-grade Generative AI and Automation systems that modernized internal operations.
 
-- [**Hi-Five Spot Award**](https://drive.google.com/file/d/1lLLw5HtWZtIoV_LdTjDxVahClUSr6iLq/view?usp=drive_link) — LTM | 07/2025  
+- [**Hi-Five Spot Award**](https://drive.google.com/file/d/1lLLw5HtWZtIoV_LdTjDxVahClUSr6iLq/view?usp=drive_link) | LTM | 07/2025  
   Commended for leading QA framework stability improvements, successful system migrations, and independently building automation tools that boosted team productivity.
 
 ---
 
 ## PUBLICATIONS
 
-- [**Automatic Question Answer Generation using T5 and NLP**](https://drive.google.com/file/d/1lef8moQmUvzgtEttF1r9qbtEL74lxP0r/view?usp=sharing) — IEEE ICSCSS (2023)
+- [**Automatic Question Answer Generation using T5 and NLP**](https://drive.google.com/file/d/1lef8moQmUvzgtEttF1r9qbtEL74lxP0r/view?usp=sharing) | IEEE ICSCSS (2023)
   - Published & presented a Question-Answer Generation (QAG) architecture paper in the IEEE ICSCSS proceedings, outlining an automated system to improve text comprehension efficiency across educational, industrial and research settings.
   - Engineered and detailed the system's core methodology, combining the T5 model with NLP techniques like NER, POS tagging, and Sense2Vec for robust question synthesis and distractor generation.
 

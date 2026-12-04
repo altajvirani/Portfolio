@@ -1,4 +1,4 @@
-# Altaj Virani — Azure AI & Agentic Systems Portfolio
+# Altaj Virani | Azure AI & Agentic Systems Portfolio
 
 > Official engineering portfolio and Grounded AI Twin platform for Altaj Virani, Azure AI Engineer based in Mumbai, India.
 

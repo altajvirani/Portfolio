@@ -3,6 +3,10 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
+  isFailedOrErrorTurn,
+  normalizeConversationText,
+} from "../../src/shared/chatHistory.ts";
+import {
   DEFAULT_RECIPIENT_EMAIL,
   EMAIL_CLIENTS,
   buildEmailClientUrls,
@@ -417,13 +421,47 @@ export async function appendChatTurn(
   if (!conversationId) return;
   try {
     const existing = await getChatMemory(conversationId);
-    const nextRecent = [
-      ...existing.recentMessages,
-      userMessage,
-      assistantMessage,
-    ].slice(-MAX_RECENT_MESSAGES);
+    const cleanedRecent = [...existing.recentMessages];
+
+    // Replace a matching trailing failed `[user, error]` attempt cleanly on retry/re-send
+    if (cleanedRecent.length >= 2) {
+      const last = cleanedRecent[cleanedRecent.length - 1];
+      const prev = cleanedRecent[cleanedRecent.length - 2];
+      if (
+        last.role === "model" &&
+        prev.role === "user" &&
+        isFailedOrErrorTurn(last)
+      ) {
+        const retryNorm = last.retryQuery
+          ? normalizeConversationText(last.retryQuery)
+          : "";
+        const prevNorm = normalizeConversationText(prev.text);
+        const currNorm = normalizeConversationText(userMessage.text);
+        if (
+          prevNorm === currNorm ||
+          (retryNorm && retryNorm === currNorm)
+        ) {
+          cleanedRecent.splice(-2, 2);
+        }
+      }
+    }
+
+    const combined = [...cleanedRecent, userMessage, assistantMessage];
+    let nextSummary = existing.summary || "";
+    if (combined.length > MAX_RECENT_MESSAGES) {
+      const dropped = combined.slice(0, combined.length - MAX_RECENT_MESSAGES);
+      const droppedTopics = dropped
+        .filter((m) => m.role === "user" && m.text.trim().length > 0)
+        .map((m) => `- ${m.text.trim().replace(/\s+/g, " ").slice(0, 120)}`);
+      if (droppedTopics.length > 0) {
+        const prefix = nextSummary ? `${nextSummary}\n` : "";
+        nextSummary = `${prefix}${droppedTopics.join("\n")}`.slice(-1500);
+      }
+    }
+
+    const nextRecent = combined.slice(-MAX_RECENT_MESSAGES);
     await saveChatMemory(conversationId, {
-      summary: existing.summary,
+      summary: nextSummary,
       recentMessages: nextRecent,
     });
   } catch (err) {

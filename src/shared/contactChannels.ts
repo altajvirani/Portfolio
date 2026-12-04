@@ -68,7 +68,7 @@ export const CONTACT_MESSAGE_TEMPLATES: ReadonlyArray<ContactMessageTemplate> = 
     label: "Quick Intro",
     subject: "Quick Intro via Portfolio",
     buildMessage: () =>
-      "Quick hello after checking out your portfolio — are you open for a brief chat this week?",
+      "Quick hello after checking out your portfolio. Are you open for a brief chat this week?",
   },
 ];
 
@@ -305,7 +305,7 @@ export function formatWhatsAppMessage(input: {
   lines.push(body);
   if (name && !body.toLowerCase().includes(name.toLowerCase())) {
     lines.push("");
-    lines.push(`— ${name}`);
+    lines.push(`- ${name}`);
   }
   return lines.join("\n").slice(0, 1800);
 }

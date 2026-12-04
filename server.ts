@@ -134,7 +134,7 @@ async function startServer() {
       status: 'ok',
       hasGeminiKey: !!process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY',
       resumeMode: 'in-context-markdown',
-      geminiModel: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
+      geminiModel: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
       time: new Date().toISOString()
     });
   });

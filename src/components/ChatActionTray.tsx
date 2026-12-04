@@ -190,7 +190,7 @@ const InChatEmailCard: React.FC<{
           <Check className="w-3.5 h-3.5 text-[#059669] shrink-0" />
           <span>
             Opened in {getEmailClientLabel(launchedClient)} for{" "}
-            {DEFAULT_RECIPIENT_EMAIL} — review &amp; press Send.
+            {DEFAULT_RECIPIENT_EMAIL} · review &amp; press Send.
           </span>
         </div>
       )}
@@ -691,7 +691,7 @@ export const ChatActionTray: React.FC<ChatActionTrayProps> = memo(({
                 <span>{action.label}</span>
               </div>
               <p className="text-[11px] text-[#78350F]">
-                Verified one-tap dialer launch — direct number remains private.
+                Verified one-tap dialer launch · direct number remains private.
               </p>
             </div>
 

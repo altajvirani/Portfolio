@@ -43,7 +43,14 @@ import {
 import {
   SERVICE_UNAVAILABLE_RESPONSE,
 } from "../../api/_lib/groundingEngine";
-import { appendChatTurn } from "../../api/_lib/chatMemory";
+import { appendChatTurn, getChatMemory } from "../../api/_lib/chatMemory";
+import { classifyIntentHeuristic } from "../../api/_lib/intentClassifier";
+import { checkChatRateLimit } from "../../api/_lib/chatRateLimit";
+import { responseCache } from "../../api/_lib/responseCache";
+import {
+  mergeConversationHistory,
+  sanitizeConversationHistory,
+} from "../shared/chatHistory";
 
 test("computeActiveSections highlights section containing focal line", () => {
   const active = computeActiveSections(
@@ -910,4 +917,184 @@ test("computeTargetScrollTop subtracts sticky header clearance and clamps cleanl
   assert.equal(computeTargetScrollTop(200, 1000, 132, 4000), 1068);
   assert.equal(computeTargetScrollTop(30, 0, 120, 4000), 0);
   assert.equal(computeTargetScrollTop(4200, 1000, 64, 3800), 3800);
+});
+
+test("sanitizeConversationHistory and mergeConversationHistory preserve context and strip error/welcome noise", () => {
+  const dirtyHistory = [
+    {
+      id: "welcome",
+      role: "model" as const,
+      text: "Hi! I am Altaj Virani's AI Twin, grounded directly in his canonical profile.",
+    },
+    { role: "user" as const, text: "Tell me about his projects" },
+    { role: "model" as const, text: "Altaj built SnapWright and AutoQA AI." },
+    { role: "user" as const, text: "How does it work?" },
+    {
+      role: "model" as const,
+      text: "The AI Twin is handling high demand right now and took longer than usual to respond.",
+      retryQuery: "How does it work?",
+      isError: true,
+    },
+    { role: "user" as const, text: "How does it work?" },
+  ];
+
+  // Excludes welcome, failed [user, error] pair, and trailing duplicate retried query
+  const sanitized = sanitizeConversationHistory(dirtyHistory, {
+    maxItems: 8,
+    excludeTrailingQuery: "How does it work?",
+  });
+  assert.deepEqual(sanitized, [
+    { role: "user", text: "Tell me about his projects" },
+    { role: "model", text: "Altaj built SnapWright and AutoQA AI." },
+  ]);
+
+  // Merging overlapping server memory + client history never duplicates turns
+  const mergedSteady = mergeConversationHistory(
+    [
+      { role: "user", text: "Q1" },
+      { role: "model", text: "A1" },
+      { role: "user", text: "Q2" },
+      { role: "model", text: "A2" },
+      { role: "user", text: "Q3" },
+      { role: "model", text: "A3" },
+    ],
+    [
+      { id: "welcome", role: "model", text: "Hi! I am Altaj Virani's AI Twin..." },
+      { role: "user", text: "Q2" },
+      { role: "model", text: "A2" },
+      { role: "user", text: "Q3" },
+      { role: "model", text: "A3" },
+    ],
+    "Q4",
+  );
+  assert.equal(mergedSteady.length, 6);
+  assert.equal(mergedSteady[0].text, "Q1");
+  assert.equal(mergedSteady[5].text, "A3");
+
+  // Serverless cold-start where client retains longer context than server still keeps client context
+  const mergedColdStart = mergeConversationHistory(
+    [
+      { role: "user", text: "Q3" },
+      { role: "model", text: "A3" },
+    ],
+    [
+      { role: "user", text: "Q2" },
+      { role: "model", text: "A2" },
+      { role: "user", text: "Q3" },
+      { role: "model", text: "A3" },
+    ],
+  );
+  assert.equal(mergedColdStart.length, 4);
+  assert.equal(mergedColdStart[0].text, "Q2");
+});
+
+test("short Turn-1 cached query hits cache despite welcome history, and follow-up retry replaces failed tail turn", async () => {
+  const prevSecret = process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY;
+  const prevAppUrl = process.env.APP_URL;
+  const prevMemoryMode = process.env.CHAT_MEMORY_MODE;
+  const prevGemini = process.env.GEMINI_API_KEY;
+  try {
+    delete process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY;
+    delete process.env.APP_URL;
+    process.env.CHAT_MEMORY_MODE = "memory";
+    // Set non-empty key temporarily only to ensure Turn-1 cache hits BEFORE hitting LLM
+    process.env.GEMINI_API_KEY = "test-placeholder-must-hit-cache";
+
+    const sessionId = "sess_retry_cache_fix_1234";
+
+    // Simulate a previously failed error turn persisted in session memory
+    await appendChatTurn(
+      sessionId,
+      { role: "user", text: "Who is Altaj?" },
+      {
+        role: "model",
+        text: "The AI Twin is handling high demand right now.",
+        retryQuery: "Who is Altaj?",
+      },
+    );
+
+    // Retry with synthetic welcome + failed pair in history (previously broke Turn-1 cache & polluted context)
+    const retryRes = await handleChatRequest(
+      new Request("https://portfolio.example/api/chat", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Origin: "https://portfolio.example",
+        },
+        body: JSON.stringify({
+          message: "Who is Altaj?",
+          conversationId: sessionId,
+          history: [
+            {
+              role: "model",
+              text: "Hi! I am Altaj Virani's AI Twin, grounded directly in his canonical profile and resume documents.",
+            },
+            { role: "user", text: "Who is Altaj?" },
+          ],
+        }),
+      }),
+    );
+    assert.equal(retryRes.status, 200);
+    const retryData = (await retryRes.json()) as { answer?: string };
+    assert.ok(retryData.answer?.includes("Azure AI Engineer"));
+
+    // Previous failed [user, error] tail turn in chatMemory was replaced cleanly instead of duplicated
+    const mem = await getChatMemory(sessionId);
+    assert.equal(mem.recentMessages.length, 2);
+    assert.equal(mem.recentMessages[0].text, "Who is Altaj?");
+    assert.ok(mem.recentMessages[1].text.includes("Azure AI Engineer"));
+    assert.equal(mem.recentMessages[1].retryQuery, undefined);
+
+    // Context-aware heuristics treat architecture/cloud follow-ups as in-domain and never poison responseCache
+    assert.equal(
+      classifyIntentHeuristic("How does his cloud architecture work?", true)?.intent,
+      "IN_DOMAIN",
+    );
+    assert.equal(responseCache.get("How does it work?"), null);
+  } finally {
+    if (prevSecret === undefined) delete process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY;
+    else process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY = prevSecret;
+    if (prevAppUrl === undefined) delete process.env.APP_URL;
+    else process.env.APP_URL = prevAppUrl;
+    if (prevMemoryMode === undefined) delete process.env.CHAT_MEMORY_MODE;
+    else process.env.CHAT_MEMORY_MODE = prevMemoryMode;
+    if (prevGemini === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = prevGemini;
+  }
+});
+
+test("checkChatRateLimit stops before incrementing daily/global quotas when per-minute limit triggers", async () => {
+  const prevVercel = process.env.VERCEL;
+  const prevNodeEnv = process.env.NODE_ENV;
+  try {
+    delete process.env.VERCEL;
+    process.env.NODE_ENV = "test";
+    const key1 = `ratelimit-test-${Date.now()}-a`;
+    const key2 = `ratelimit-test-${Date.now()}-b`;
+
+    const minuteLimit = Number(process.env.CHAT_LIMIT_PER_MINUTE || 15);
+    const globalLimit = Number(process.env.CHAT_GLOBAL_DAILY_LIMIT || 250);
+
+    // Exhaust key1's configured minute limit
+    for (let i = 0; i < minuteLimit; i++) {
+      const ok = await checkChatRateLimit(key1);
+      assert.equal(ok.allowed, true);
+    }
+
+    // Hammer blocked retries beyond globalLimit within the same minute
+    for (let i = 0; i < globalLimit + 20; i++) {
+      const blocked = await checkChatRateLimit(key1);
+      assert.equal(blocked.allowed, false);
+      assert.equal(blocked.reason, "minute_limit");
+    }
+
+    // key2 (a different visitor) must NOT be blocked by global_budget from key1's rejected retries
+    const otherVisitor = await checkChatRateLimit(key2);
+    assert.equal(otherVisitor.allowed, true);
+  } finally {
+    if (prevVercel === undefined) delete process.env.VERCEL;
+    else process.env.VERCEL = prevVercel;
+    if (prevNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = prevNodeEnv;
+  }
 });

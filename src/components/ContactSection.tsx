@@ -604,7 +604,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
           </div>
 
           {/* Right Column: Air-Mail Stationery Tactile Contact Form */}
-          <div className="lg:col-span-7 p-5 sm:p-8 pt-7 rounded-2xl paper-cutout bg-[#FFFDF9] flex flex-col relative overflow-hidden">
+          <div className="lg:col-span-7 min-w-0 p-4 sm:p-8 pt-7 rounded-2xl paper-cutout bg-[#FFFDF9] flex flex-col relative overflow-hidden">
             {/* Air-Mail Striped Top Envelope Trim */}
             <div
               aria-hidden="true"
@@ -642,7 +642,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
                     document.getElementById(tabId)?.focus();
                   }
                 }}
-                className="w-full sm:w-auto flex sm:inline-flex items-center gap-1.5 p-1 rounded-2xl skeuo-well"
+                className="w-full sm:w-auto max-w-full min-w-0 grid grid-cols-2 sm:inline-flex items-center gap-1 p-1 rounded-2xl skeuo-well"
               >
                 <button
                   id="contact-tab-email"
@@ -654,7 +654,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
                     setErrorMsg(null);
                     setActiveMode("email");
                   }}
-                  className={`flex-1 sm:flex-initial justify-center px-3.5 py-2 sm:py-1.5 rounded-xl font-mono text-[11px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer ${
+                  className={`min-w-0 justify-center px-2 sm:px-3.5 py-2 sm:py-1.5 rounded-xl font-mono text-[10.5px] sm:text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap transition-all cursor-pointer ${
                     activeMode === "email"
                       ? "skeuo-btn-slate text-white"
                       : "text-[#52525B] hover:text-[#334155] hover:bg-white/75"
@@ -665,7 +665,10 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
                       activeMode === "email" ? "text-white" : "text-[#475569]"
                     }`}
                   />
-                  <span>Email Inquiry</span>
+                  <span>
+                    Email
+                    <span className="max-[379px]:hidden"> Inquiry</span>
+                  </span>
                 </button>
                 <button
                   id="contact-tab-whatsapp"
@@ -678,7 +681,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
                     setSubmissionResult(null);
                     setActiveMode("whatsapp");
                   }}
-                  className={`flex-1 sm:flex-initial justify-center px-3.5 py-2 sm:py-1.5 rounded-xl font-mono text-[11px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer ${
+                  className={`min-w-0 justify-center px-2 sm:px-3.5 py-2 sm:py-1.5 rounded-xl font-mono text-[10.5px] sm:text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap transition-all cursor-pointer ${
                     activeMode === "whatsapp"
                       ? "skeuo-btn-mint text-white"
                       : "text-[#52525B] hover:text-[#065F46] hover:bg-white/75"
@@ -691,7 +694,10 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
                         : "text-[#059669]"
                     }`}
                   />
-                  <span>WhatsApp Message</span>
+                  <span>
+                    WhatsApp
+                    <span className="max-[379px]:hidden"> Message</span>
+                  </span>
                 </button>
               </div>
               <span className="text-[10px] font-mono text-[#71717A] font-medium">
@@ -805,7 +811,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
                         message: e.target.value,
                       });
                     }}
-                    placeholder="Write your custom message for Altaj on WhatsApp — or ask the AI Twin to prepare one for you..."
+                    placeholder="Write your custom message for Altaj on WhatsApp, or ask the AI Twin to prepare one for you..."
                     className="w-full grow min-h-[120px] px-3.5 py-2.5 rounded-xl bg-[#FBF8F1] border border-[#D8D0C1] shadow-[inset_0_2px_4px_rgba(24,24,27,0.06)] focus:bg-white focus:border-[#059669] focus:ring-2 focus:ring-[#059669]/20 focus:outline-none text-xs font-mono text-[#18181B] placeholder-[#71717A] resize-none transition-colors"
                   />
                 </div>

@@ -1142,7 +1142,7 @@ export const AdminPage: React.FC = () => {
               <div className="flex flex-col gap-2.5 border-b border-[#DCD5C9] pb-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                   <span className="rounded-md border border-[#BFDBFE] bg-[#F4F8FF] px-2.5 py-1 text-[11px] font-mono font-bold text-[#1E3A8A]">
-                    Active Grounding v{activeResumeVersion ?? "—"}
+                    Active Grounding v{activeResumeVersion ?? "-"}
                   </span>
                   <span className="rounded-md border border-[#E2E8F0] bg-white px-2 py-1 text-[11px] font-mono text-[#64748B]">
                     {resumeEditorValue.split("\n").length} lines · {resumeEditorValue.trim() ? resumeEditorValue.trim().split(/\s+/).length : 0} words
@@ -1794,7 +1794,7 @@ export const AdminPage: React.FC = () => {
               <div className="flex flex-col gap-2.5 border-b border-[#DCD5C9] pb-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                   <span className="rounded-md border border-[#CFC6B7] bg-[#F4F8FF] px-2.5 py-1 text-[11px] font-mono font-bold text-[#1E3A8A]">
-                    Datastore Version {portfolioVersion ?? "—"}
+                    Datastore Version {portfolioVersion ?? "-"}
                   </span>
                   {portfolioUpdatedAt && (
                     <span className="text-[11px] font-mono text-[#94A3B8]">
@@ -2356,7 +2356,7 @@ export const AdminPage: React.FC = () => {
               </div>
             )}
 
-            {/* Diff Body Content — VS Code Monaco Diff Engine with min-h-0 */}
+            {/* Diff Body Content: VS Code Monaco Diff Engine with min-h-0 */}
             <div className="flex-1 min-h-0 w-full bg-[#1E1E1E] overflow-hidden flex flex-col">
               {diffLoading ? (
                 <div className="flex-1 flex flex-col items-center justify-center py-12 gap-3 text-[#94A3B8]">

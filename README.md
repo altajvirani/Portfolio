@@ -28,13 +28,14 @@ flowchart TD
     end
 
     subgraph Entrypoints ["Application Entrypoints"]
-        Twin["Grounded AI Twin (/api/chat)<br/>• Google Gemini LLM Engine<br/>• Strict Anti-Hallucination"]
+        Twin["Grounded AI Twin (/api/chat)<br/>• Google Gemini LLM Engine<br/>• In-Chat Contact & Mermaid Tools"]
+        Contact["Protected Contact API (/api/contact)<br/>• Email Dispatch & Turnstile Session<br/>• Server-Side Call & WhatsApp"]
         Admin["Admin Studio (/admin & /api/admin/*)<br/>• Monaco VS Code Deck<br/>• Synchronized GFM Markdown Preview"]
         MCP["Dual-Transport MCP (/api/mcp & Stdio)<br/>• 14 HTTP Tools / 17 Stdio Tools"]
     end
 
     subgraph Engine ["Agent Grounding & Version Engine"]
-        Ingestion["Multi-Tier Document Ingestion<br/>(PDF / Markdown → AST → Canonical GFM)"]
+        Ingestion["Multi-Tier Document Ingestion<br/>(PDF / DOCX / MD / TXT → Canonical GFM)"]
         Diff["Myers LCS Line Diff Analyzer<br/>& 1-Line AI Executive Summaries"]
         Branching["Git / PR-Style Versioning<br/>(Base Version Lineage & Working Drafts)"]
     end
@@ -43,13 +44,16 @@ flowchart TD
         Versions[("document_versions<br/>(Immutable Snapshots)")]
         Drafts[("document_drafts<br/>(Working Drafts Layer)")]
         Audit[("document_audit_log<br/>(Audit Trail)")]
+        ChatDB[("chat_conversations &<br/>chat_rate_limits")]
     end
 
     Client --> Turnstile
     Turnstile --> Twin
+    Turnstile --> Contact
     OAuth --> Admin
     OAuth --> MCP
     Twin --> Ingestion
+    Twin --> ChatDB
     Admin --> Branching
     Admin --> Diff
     MCP --> Branching
@@ -68,16 +72,21 @@ flowchart TD
 * **Papercraft & Airmail Visual Identity**: Tactile paper textures (`paper-grain`), precision cobalt grid overlays, airmail borders, skeuomorphic stamp controls, and micro-interactions powered by Motion.
 * **Interactive 3D Hero Canvas**: Custom Three.js origami particle scene in [`HeroOrigamiCanvas.tsx`](./src/components/HeroOrigamiCanvas.tsx) responding smoothly to pointer motion.
 * **Organization-Grouped Timeline & Responsive Controls**: Career chapters grouped under organization mastheads (`LTM`) with role progression indicators, sticky navigation tracks, glassmorphic horizontal scroll vignettes, portal-positioned hover tooltips ([`HoverPopup.tsx`](./src/components/HoverPopup.tsx)), and progressive list disclosure.
-* **Legal, Compliance & Error Routes**: Dedicated `/privacy`, `/terms` ([`LegalPage.tsx`](./src/components/LegalPage.tsx)), and custom `404` fallback handling, paired with Schema.org JSON-LD metadata, Open Graph cards, `robots.txt`, `sitemap.xml`, and `llms.txt`.
+* **Keyboard Shortcuts, Command Palette & Smooth Scrolling**: Global `⌘K` / `Ctrl+K` / `?` Quick Shortcut Palette ([`ShortcutPalette.tsx`](./src/components/ShortcutPalette.tsx)), single-key navigation (`1–6` sections, `T` top, `A` AI Twin), and smooth `requestAnimationFrame` page/drawer scrolling with sticky-header clearance and chat scroll isolation ([`portfolioHelpers.ts`](./src/utils/portfolioHelpers.ts)).
+* **Unified Contact & Privacy-Hardened Direct Channels**: Visitor-directed Email dispatch (`Gmail`, `Outlook`, `Yahoo`, default `mailto:`) alongside Turnstile-gated Call and WhatsApp channel resolution ([`ContactSection.tsx`](./src/components/ContactSection.tsx), [`contactChannels.ts`](./src/shared/contactChannels.ts)), keeping phone destinations strictly server-side.
+* **Legal, Compliance, SEO & Analytics**: Dedicated `/privacy`, `/terms` ([`LegalPage.tsx`](./src/components/LegalPage.tsx)), and custom `404` fallback handling ([`404.html`](./public/404.html)), paired with Schema.org JSON-LD metadata, Open Graph cards ([`og-preview.jpg`](./public/assets/og-preview.jpg)), `robots.txt`, `sitemap.xml`, `llms.txt`, and Vercel Web Analytics (`@vercel/analytics`).
 
 ### 2. Profile-Grounded AI Twin Assistant
-* **Strict Anti-Hallucination Grounding**: Constrained strictly to verified engineering records and canonical resume Markdown loaded from the active version store.
-* **Gemini Inference & Caching**: Powered by the Google Gemini API (`@google/genai`) with intent classification ([`intentClassifier.ts`](./api/_lib/intentClassifier.ts)), cached common answers ([`responseCache.ts`](./api/_lib/responseCache.ts)), SHA-256 IP rate limiting ([`chatRateLimit.ts`](./api/_lib/chatRateLimit.ts)), and bounded conversation memory ([`chatMemory.ts`](./api/_lib/chatMemory.ts)).
+* **Strict Anti-Hallucination Grounding**: Constrained strictly to verified engineering records and canonical resume Markdown loaded from the active version store ([`groundingEngine.ts`](./api/_lib/groundingEngine.ts)).
+* **Gemini Inference, Caching & Rate Limiting**: Powered by the Google Gemini API (`@google/genai`) with two-tier intent classification ([`intentClassifier.ts`](./api/_lib/intentClassifier.ts)), pre-seeded response cache ([`responseCache.ts`](./api/_lib/responseCache.ts)), and SHA-256 IP + global daily budget rate limiting stored in Neon PostgreSQL (`chat_rate_limits`) via [`chatRateLimit.ts`](./api/_lib/chatRateLimit.ts).
+* **Persistent Conversation Memory & Draft State**: Bounded turn history and live action-card drafts persist in Neon PostgreSQL (`chat_conversations`) with `.local/chat-conversations.json` disk fallback ([`chatMemory.ts`](./api/_lib/chatMemory.ts)), sanitized via [`chatHistory.ts`](./src/shared/chatHistory.ts) and restored/updated via `GET` / `PATCH /api/chat`.
+* **Interactive Mermaid Diagram Viewer**: Renders verified architecture diagrams inline inside chat via [`MermaidDiagram.tsx`](./src/components/MermaidDiagram.tsx) (`mermaid` + `react-zoom-pan-pinch`) with zoom/pan controls, preview/code toggle, fullscreen modal, clipboard copy, and SVG export.
+* **In-Chat Contact Function Calling**: Gemini contact tools (`open_contact_composer`, `prepare_email_inquiry`, `prepare_whatsapp_message`, `initiate_phone_call`) render interactive Email, WhatsApp, and Call action cards inside the chat drawer ([`ChatActionTray.tsx`](./src/components/ChatActionTray.tsx)).
 
 ### 3. Agent Grounding Engine
-* **3-Tier Document Ingestion**:
-  1. *Binary & Text Extraction*: Parses uploaded PDFs (`pdf-parse`) and Markdown documents while extracting verified embedded hyperlinks.
-  2. *Canonical Formatting*: Standardizes Markdown cleanly via Prettier.
+* **3-Tier Document Ingestion** ([`resumeValidator.ts`](./api/_lib/resumeValidator.ts)):
+  1. *Validation & Static Extraction*: Validates file headers (`%PDF-` magic bytes, up to `10 MB` across `.pdf`, `.docx`, `.md`, `.txt`), extracts raw PDF text (`pdf-parse`), and recovers embedded `/URI` hyperlinks.
+  2. *Canonical Formatting*: Standardizes Markdown cleanly via Prettier (`formatMarkdown`).
   3. *Multimodal Gemini Verification*: Cross-checks PDF page visuals against extracted text and links for verbatim fidelity.
 * **Myers LCS Line Diff Engine**: Computes side-by-side split and unified inline diffs via [`diffEngine.ts`](./api/_lib/diffEngine.ts).
 * **1-Line AI Executive Summaries**: Generates concise summaries describing diffs between revision snapshots.
@@ -93,14 +102,14 @@ flowchart TD
 * **Bi-Directional Checkouts**: Supports rollback and fast-forward activation across historical versions.
 
 ### 5. Two-Account Security Guard & Defense-in-Depth
-* **Strict Whitelist & Google OAuth 2.0 PKCE**: Administrative mutations in `/admin` and `/api/mcp` are restricted to allowlisted accounts configured in `ADMIN_GOOGLE_EMAILS`, verified with HTTP-only session cookies and cryptographic CSRF tokens (`admin_csrf`).
-* **Audit Trail**: Every administrative and MCP mutation is recorded in `document_audit_log` with document type, action, version transition, actor email, AI summary, JSONB details, and timestamp.
-* **Edge Bot Protection & Security Headers**: Cloudflare Turnstile protects contact and public verification workflows ([`botProtection.ts`](./api/_lib/botProtection.ts)), while [`vercel.json`](./vercel.json) and [`server.ts`](./server.ts) enforce strict CSP, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `X-Frame-Options`, and `Permissions-Policy`.
+* **Strict Allowlist & Google OAuth 2.0 PKCE**: Administrative mutations in `/admin` and `/api/mcp` are restricted to allowlisted accounts configured in `ADMIN_GOOGLE_EMAILS` (`ALLOWED_ADMIN_ACCOUNTS` in [`adminAuth.ts`](./api/_lib/adminAuth.ts)), verified with HTTP-only session cookies (`admin_session`) and cryptographic CSRF tokens (`admin_csrf`).
+* **Audit Trail**: Every administrative and MCP mutation is recorded in `document_audit_log` (and `admin_audit_log` for datastore saves) with document type, action, version transition, actor email, AI summary, JSONB details, and timestamp.
+* **Turnstile Session Cookie & Edge Security Headers**: Cloudflare Turnstile protects `/api/chat` and `/api/contact` (including server-side `CONTACT_PHONE` and `CONTACT_WHATSAPP_URL` resolution), issuing an HMAC-signed `HttpOnly` cookie (`portfolio_human_verified`, 2-hour TTL, bound to User-Agent fingerprint) so visitors verify once per session ([`botProtection.ts`](./api/_lib/botProtection.ts)). [`vercel.json`](./vercel.json) and [`server.ts`](./server.ts) enforce strict CSP (Cloudflare Turnstile, jsDelivr, Google Fonts, Vercel Web Analytics), `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `X-Frame-Options`, and `Permissions-Policy`.
 
 ### 6. Dual-Transport Model Context Protocol (MCP)
 Supports both local stdio and remote HTTP JSON-RPC 2.0 transports:
-* **Stdio Server**: `npm run mcp` (`tsx api/_lib/mcpServer.ts`) — exposes **17 tools**.
-* **HTTP Endpoint**: `/api/mcp` (`api/_lib/mcpHttpHandler.ts`) — exposes **14 tools**.
+* **Stdio Server**: `npm run mcp` (`tsx api/_lib/mcpServer.ts`): exposes **17 tools**.
+* **HTTP Endpoint**: `/api/mcp` (`api/_lib/mcpHttpHandler.ts`): exposes **14 tools**.
 * **Registered Tools**:
   - `authenticate_portfolio`
   - `get_active_document`
@@ -134,7 +143,7 @@ Supports both local stdio and remote HTTP JSON-RPC 2.0 transports:
 ## Repository Structure
 
 ```text
-ai-portfolio/
+Portfolio/
 ├── api/                          # Vercel Serverless Functions & Backend Logic
 │   ├── _lib/                     # Core Engine Modules
 │   │   ├── adminAuth.ts          # Google OAuth 2.0, CSRF & Admin API Routing
@@ -150,7 +159,6 @@ ai-portfolio/
 │   │   ├── intentClassifier.ts   # Query Intent & Guardrail Classifier
 │   │   ├── mcpHttpHandler.ts     # HTTP JSON-RPC 2.0 MCP Transport Handler
 │   │   ├── mcpServer.ts          # Stdio Model Context Protocol Server
-│   │   ├── ragEngine.ts          # Deprecated Compatibility Alias → groundingEngine.ts
 │   │   ├── responseCache.ts      # Cached Responses for Common Portfolio Queries
 │   │   ├── resumeValidator.ts    # PDF/Markdown Extraction, Prettier Format & AI Summaries
 │   │   └── versionEngine.ts      # Git/PR Branching, Working Drafts & Audit Trail
@@ -168,7 +176,7 @@ ai-portfolio/
 │   ├── health.ts                 # Health Check API Endpoint
 │   └── mcp.ts                    # Remote HTTP MCP Endpoint
 ├── public/                       # Static Assets & Web Standard Files
-│   ├── assets/                   # Portrait, Monogram, LTM Logo, Diagram, Project Art & Resume Files
+│   ├── assets/                   # Portrait, Monogram, LTM Logo, Diagram, OG Preview, Project Art & Resume Files
 │   ├── 404.html                  # Static HTTP 404 Error Page
 │   ├── apple-touch-icon.png      # iOS Home-Screen Icon (180×180)
 │   ├── llms.txt                  # LLM Crawler Guide (llmstxt.org)
@@ -182,20 +190,49 @@ ai-portfolio/
 │   │   ├── AdminPage.tsx         # Admin Command Center & Monaco Studio
 │   │   ├── AgentChatbot.tsx      # Interactive Profile-Grounded AI Twin
 │   │   ├── AwardsEducation.tsx   # Honors, Academic Records & Certifications
+│   │   ├── ChatActionTray.tsx    # In-Chat Email, WhatsApp & Call Action Cards
 │   │   ├── CloudflareTurnstile.tsx # Cloudflare Turnstile Verification Widget
-│   │   ├── ContactSection.tsx    # Contact Form & Client Webmail Links
+│   │   ├── ContactSection.tsx    # Contact Form, Webmail Links & Direct Channels
 │   │   ├── Experience.tsx        # Organization-Grouped Timeline & Mobile Transit Bar
+│   │   ├── Footer.tsx            # Tactile Footer, Legal Links & Stamp Control
+│   │   ├── Header.tsx            # Sticky Navigation Header & Shortcut Trigger
 │   │   ├── Hero.tsx              # Hero Presentation, 3D Origami Canvas & Portrait Card
+│   │   ├── HeroOrigamiCanvas.tsx # Three.js Interactive Particle & Origami Mesh
 │   │   ├── HoverPopup.tsx        # Portal-Positioned Context Tooltips
+│   │   ├── InteractiveText.tsx   # Tactile Magnetic Headings & Emphasis
 │   │   ├── LegalPage.tsx         # Privacy Policy, Terms of Service & 404 Views
+│   │   ├── MarkdownRenderer.tsx  # GFM Chat & Resume Markdown Renderer
+│   │   ├── MarqueeBanner.tsx     # Engineering Capabilities Marquee Ribbon
+│   │   ├── MermaidDiagram.tsx    # Zoomable, Pan-Enabled Mermaid Diagram Viewer
+│   │   ├── PaperCutout.tsx       # Papercraft Container & Washi Tape Primitives
 │   │   ├── ProjectsResearch.tsx  # Interactive Project & Research Case Studies
+│   │   ├── ShortcutPalette.tsx   # ⌘K / ? Quick Command & Navigation Palette
+│   │   ├── SkillChip.tsx         # Interactive Tech Tag Chip
 │   │   ├── SkillsSection.tsx     # Categorized Skills Matrix & Inspector
-│   │   └── TactileUI.tsx         # Skeuomorphic Spinners & Loading Skeletons
+│   │   ├── TactileUI.tsx         # Skeuomorphic Spinners, Skeletons & Audit Modal
+│   │   └── TechLogos.tsx         # Brand & Technology Vector Marks
 │   ├── data/                     # Portfolio Data, Skills Matrix & Datastore Seed JSON
+│   │   ├── applicationDataStore.json
+│   │   ├── portfolioData.ts
+│   │   └── skillsData.tsx
+│   ├── shared/                   # Client/Server Shared Logic & Validation
+│   │   ├── chatHistory.ts        # Shared History Sanitization & Turn Merging
+│   │   └── contactChannels.ts    # Unified Email/WhatsApp/Call Validation & Gemini Tools
 │   ├── utils/                    # UI Helpers & node:test Unit Tests
-│   └── index.css                 # Tailwind CSS 4 & Tactile Papercraft Styles
+│   │   ├── portfolioHelpers.ts
+│   │   └── portfolioHelpers.test.ts
+│   ├── App.tsx                   # Root Application, Routes, Shortcuts & Turnstile Controller
+│   ├── index.css                 # Tailwind CSS 4 & Tactile Papercraft Styles
+│   ├── main.tsx                  # React Entry & Vercel Web Analytics
+│   └── types.ts                  # Shared TypeScript Interfaces
+├── index.html                    # Entry Document, SEO Metadata & Schema.org JSON-LD
+├── metadata.json                 # Application Metadata Descriptor
+├── package.json                  # Dependencies & Scripts
+├── preflight.yml                 # Launch Readiness Check Config
 ├── server.ts                     # Local Express + Vite Server
-└── vercel.json                   # Security Headers & Production Rewrites
+├── tsconfig.json                 # TypeScript Configuration
+├── vercel.json                   # Security Headers & Production Rewrites
+└── vite.config.ts                # Vite 8 + Tailwind CSS 4 Configuration
 ```
 
 ---
@@ -205,12 +242,12 @@ ai-portfolio/
 ### Prerequisites
 * **Node.js**: v22.0.0+ recommended
 * **npm**: v9.0.0+
-* **PostgreSQL / Neon Account**: Optional locally (falls back to `.local/versions` and `.local/admin-data-store.json` when `DATABASE_URL` is unset), required in production.
+* **PostgreSQL / Neon Account**: Optional locally (falls back to `.local/versions/`, `.local/admin-data-store.json`, and `.local/chat-conversations.json` when `DATABASE_URL` is unset), required in production.
 
 ### 1. Installation
 ```bash
-git clone https://github.com/altajvirani/ai-portfolio.git
-cd ai-portfolio
+git clone https://github.com/altajvirani/Portfolio.git
+cd Portfolio
 npm install
 ```
 
@@ -228,11 +265,13 @@ ADMIN_GOOGLE_EMAILS="admin@example.com,developer@example.com"
 # Application URL & Contact
 APP_URL="http://localhost:3000"
 CONTACT_RECIPIENT_EMAIL="contact@example.com"
+CONTACT_PHONE="+10000000000"
+CONTACT_WHATSAPP_URL="https://wa.me/message/..."
 
 # Neon Serverless PostgreSQL Database
 DATABASE_URL="postgres://user:password@ep-sample-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require"
 
-# Google Gemini API (AI Twin Grounding)
+# Google Gemini API (AI Twin Grounding; code falls back to gemini-2.5-flash when unset)
 GEMINI_API_KEY="your-gemini-api-key"
 GEMINI_MODEL="gemini-3.5-flash-lite"
 
@@ -262,10 +301,10 @@ Sample MCP client configuration:
 ```json
 {
   "mcpServers": {
-    "altaj-ai-portfolio": {
+    "portfolio": {
       "command": "npx",
       "args": ["tsx", "api/_lib/mcpServer.ts"],
-      "cwd": "/path/to/ai-portfolio"
+      "cwd": "/path/to/Portfolio"
     }
   }
 }
@@ -277,7 +316,7 @@ Sample MCP client configuration:
 
 ### Tests, Type Checking, Build & Preflight
 ```bash
-# Unit tests (node:test)
+# Unit tests (24 tests via node:test + tsx)
 npm test
 
 # TypeScript type verification
@@ -292,17 +331,30 @@ preflight scan --ci
 
 ### Deploying to Vercel
 ```bash
+# Validate & sync .env.production to Vercel (add --dry-run to preview safely)
+npm run sync-env -- --dry-run
+npm run sync-env
+
+# Or deploy directly via Vercel CLI
 npx --yes vercel --prod --yes
 ```
 
-Configure production environment variables in Vercel (**Project Settings > Environment Variables**):
+Configure production environment variables in Vercel (**Project Settings > Environment Variables**, matching [`.env.example`](./.env.example)):
+* `APP_URL` (`https://altajvirani.vercel.app`)
 * `DATABASE_URL`
 * `GOOGLE_CLIENT_ID`
 * `GOOGLE_CLIENT_SECRET`
 * `GOOGLE_REDIRECT_URI` (`https://altajvirani.vercel.app/api/auth/google/callback`)
+* `MCP_GOOGLE_REDIRECT_URI` (`http://127.0.0.1:8787/mcp/oauth/callback`)
 * `ADMIN_GOOGLE_EMAILS`
 * `GEMINI_API_KEY`
 * `GEMINI_MODEL`
+* `CHAT_LIMIT_PER_MINUTE`
+* `CHAT_LIMIT_PER_DAY`
+* `CHAT_GLOBAL_DAILY_LIMIT`
+* `CONTACT_RECIPIENT_EMAIL`
+* `CONTACT_PHONE`
+* `CONTACT_WHATSAPP_URL`
 * `CLOUDFLARE_TURNSTILE_SITE_KEY`
 * `VITE_CLOUDFLARE_TURNSTILE_SITE_KEY`
 * `CLOUDFLARE_TURNSTILE_SECRET_KEY`

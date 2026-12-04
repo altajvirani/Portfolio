@@ -15,8 +15,6 @@ export interface CachedAgentResponse {
   isPermanent?: boolean;
 }
 
-export type CachedRAGResponse = CachedAgentResponse;
-
 export function normalizeQueryKey(query: string): string {
   return query
     .toLowerCase()
@@ -41,12 +39,12 @@ class ResponseCacheManager {
 
   private seedCanonicalResponses() {
     // 1. Key Vault 35x Optimization
-    const keyVaultResponse: CachedRAGResponse = {
+    const keyVaultResponse: CachedAgentResponse = {
       answer: `Altaj eliminated a critical production reliability bottleneck in Azure Key Vault through the following engineering intervention:
 
 - **The Problem:** The certificate used for backend network API authentication was being re-downloaded from Azure Key Vault every ~2 minutes and never released from memory. Additionally, production environments requested a non-existent staging certificate, causing ~13% of lookups to fail completely.
 - **The Solution:** Altaj implemented an in-memory shared cache with a 12-hour refresh interval and proactive expiry protection. He corrected invalid certificate lookups and enforced strict TLS validation across 3 backend services with 16 comprehensive xUnit test suites.
-- **Production Impact:** Key Vault calls dropped **35×**—from 2,807 down to just 79 requests per day. Failed lookups were reduced to **zero (0%)**.`,
+- **Production Impact:** Key Vault calls dropped **35×** (from 2,807 down to just 79 requests per day). Failed lookups were reduced to **zero (0%)**.`,
       sources: ["altaj-virani-resume"],
       chunks: [
         {
@@ -71,12 +69,12 @@ class ResponseCacheManager {
     ].forEach((k) => this.cache.set(normalizeQueryKey(k), keyVaultResponse));
 
     // 2. Agentic AI and MCP
-    const agenticMcpResponse: CachedRAGResponse = {
+    const agenticMcpResponse: CachedAgentResponse = {
       answer: `At LTM's Microsoft Business Unit (MSBU), Altaj plays a core engineering and leadership role in Enterprise Agentic AI:
 
 - **Cross-Team Adoption:** Led engineering tracks across the business unit to adopt an enterprise agentic AI operations platform, collaborating directly with technical leads and on-call teams.
 - **Model Context Protocol (MCP) Toolkits:** Co-built domain agents, automated playbooks, custom skills, and Copilot CLI plugins powered by Model Context Protocol (**20+ domain agents and 250+ tools**).
-- **Conversational Assistants:** Engineered hybrid RAG chatbots using Azure Functions, Copilot Studio, and HNSW vector indexing—slashing troubleshooting duration by **80% for 200+ engineering users**.
+- **Conversational Assistants:** Engineered hybrid RAG chatbots using Azure Functions, Copilot Studio, and HNSW vector indexing, slashing troubleshooting duration by **80% for 200+ engineering users**.
 - **Operational Tooling:** Implemented natural-language on-call rostering (**95% intent accuracy**), automated root-cause triage in Azure AI Foundry with automatic PII redaction, and deployed containerized MCP servers to Azure Container Apps.`,
       sources: ["altaj-virani-resume"],
       chunks: [
@@ -103,7 +101,7 @@ class ResponseCacheManager {
     ].forEach((k) => this.cache.set(normalizeQueryKey(k), agenticMcpResponse));
 
     // 3. Honors and Awards
-    const awardsResponse: CachedRAGResponse = {
+    const awardsResponse: CachedAgentResponse = {
       answer: `Altaj has received multiple prominent enterprise and spot recognitions for high-impact engineering:
 
 - **Coach Badge (November 2026):** Recognized for consistent hard work, dedication, and dependable support across ongoing deliverables, contributing to a collaborative environment and steady execution on team priorities at LTM.
@@ -135,7 +133,7 @@ class ResponseCacheManager {
     ].forEach((k) => this.cache.set(normalizeQueryKey(k), awardsResponse));
 
     // 4. SnapWright VS Code Extension
-    const snapWrightResponse: CachedRAGResponse = {
+    const snapWrightResponse: CachedAgentResponse = {
       answer: `**SnapWright** is an open-source developer tool created by Altaj Virani and published on the official Visual Studio Marketplace (\`altajvirani.snapwright\`):
 
 - **Tech Stack:** TypeScript, VS Code Extension API, Node.js, and Playwright.
@@ -164,7 +162,7 @@ class ResponseCacheManager {
     ].forEach((k) => this.cache.set(normalizeQueryKey(k), snapWrightResponse));
 
     // 5. IEEE Research & AutoQA AI
-    const researchResponse: CachedRAGResponse = {
+    const researchResponse: CachedAgentResponse = {
       answer: `Altaj has published peer-reviewed AI research and holds formal intellectual property:
 
 - **IEEE Research Publication:**
@@ -199,7 +197,7 @@ class ResponseCacheManager {
     ].forEach((k) => this.cache.set(normalizeQueryKey(k), researchResponse));
 
     // 6. Education & Certifications
-    const educationResponse: CachedRAGResponse = {
+    const educationResponse: CachedAgentResponse = {
       answer: `Altaj's academic credentials and cloud certifications include:
 
 - **Bachelor of Engineering (B.E.) in Computer Engineering:**
@@ -238,7 +236,7 @@ class ResponseCacheManager {
     ].forEach((k) => this.cache.set(normalizeQueryKey(k), educationResponse));
 
     // 7. Profile Overview / Who is Altaj
-    const profileResponse: CachedRAGResponse = {
+    const profileResponse: CachedAgentResponse = {
       answer: `**Altaj A. Virani** is an Azure AI Engineer based in Mumbai, India, specializing in enterprise Agentic AI Platforms, LLM integration, and cloud systems reliability:
 
 - **Current Role:** Software Engineer at LTM (Microsoft Business Unit), leading cross-team adoption of Agentic AI, MCP toolkits (20+ domain agents, 250+ tools), and Azure cloud optimizations.
@@ -269,8 +267,8 @@ class ResponseCacheManager {
     ].forEach((k) => this.cache.set(normalizeQueryKey(k), profileResponse));
 
     // 8. Contact Information
-    const contactResponse: CachedRAGResponse = {
-      answer: `You can connect with Altaj Virani directly through these channels — or draft and launch a message right here inside chat:
+    const contactResponse: CachedAgentResponse = {
+      answer: `You can connect with Altaj Virani directly through these channels, or draft and launch a message right here inside chat:
 
 - **Email:** [altajatwork@gmail.com](mailto:altajatwork@gmail.com)
 - **WhatsApp & Direct Voice Line:** Tap the protected launch cards below
@@ -313,7 +311,7 @@ class ResponseCacheManager {
     ].forEach((k) => this.cache.set(normalizeQueryKey(k), contactResponse));
 
     // 9. LTM Work Experience
-    const ltmResponse: CachedRAGResponse = {
+    const ltmResponse: CachedAgentResponse = {
       answer: `Altaj has been engineering enterprise AI and cloud systems at **LTM (Microsoft Business Unit)** in Mumbai, India:
 
 - **Software Engineer – Azure Network Engineering & AI Platform Enablement (June 2025 – Present):**
@@ -352,7 +350,7 @@ class ResponseCacheManager {
     ].forEach((k) => this.cache.set(normalizeQueryKey(k), ltmResponse));
 
     // 10. Featured Projects (Nivesh, AutoQA AI, SnapWright, AutoQAGen)
-    const projectsResponse: CachedRAGResponse = {
+    const projectsResponse: CachedAgentResponse = {
       answer: `Altaj's featured engineering and open-source projects include:
 
 1. **SnapWright (VS Code Extension):**
@@ -389,7 +387,7 @@ class ResponseCacheManager {
     ].forEach((k) => this.cache.set(normalizeQueryKey(k), projectsResponse));
 
     // 11. Technical Skills Matrix / Tech Stack
-    const skillsResponse: CachedRAGResponse = {
+    const skillsResponse: CachedAgentResponse = {
       answer: `Altaj's core technical skills and engineering stack encompass:
 
 - **AI & Agentic Systems:** Model Context Protocol (MCP), Retrieval-Augmented Generation (RAG), Vector Databases & Embeddings, Azure AI Foundry, Azure OpenAI SDK, GitHub Copilot SDK, Copilot Studio, Prompt Engineering, LangChain.
@@ -422,10 +420,10 @@ class ResponseCacheManager {
     ].forEach((k) => this.cache.set(normalizeQueryKey(k), skillsResponse));
 
     // 12. Why Hire Altaj / Engineering Impact
-    const whyHireResponse: CachedRAGResponse = {
+    const whyHireResponse: CachedAgentResponse = {
       answer: `Altaj Virani combines deep cloud infrastructure engineering with cutting-edge Enterprise Agentic AI:
 
-1. **Measurable Production Impact:** Proven track record in eliminating mission-critical reliability bottlenecks—reducing Azure Key Vault calls **35×** and eliminating **2,640 monthly out-of-memory crashes** through meticulous KQL telemetry analysis.
+1. **Measurable Production Impact:** Proven track record in eliminating mission-critical reliability bottlenecks: reducing Azure Key Vault calls **35×** and eliminating **2,640 monthly out-of-memory crashes** through meticulous KQL telemetry analysis.
 2. **Pioneering Agentic AI & MCP Leadership:** Hands-on architect of enterprise Model Context Protocol (MCP) ecosystems (**20+ domain agents, 250+ tools**), building autonomous workflows, CLI plugins, and hybrid RAG chatbots that slashed troubleshooting times by 80%.
 3. **End-to-End Technical Rigor:** Author of published developer tooling (**SnapWright** on VS Marketplace), Government of India copyrighted AI software (**AutoQA AI**), and an IEEE-published research paper on NLP Question-Answer Generation.
 4. **Strong Engineering Foundation:** B.E. in Computer Engineering (**9.00 CGPA**), Microsoft Certified Azure AI Fundamentals (AI-900), and recognized with multiple enterprise awards (Coach Badge, Problem Solver Badge, Hi-Five Spot Awards, Super Crew Spot Awards).`,

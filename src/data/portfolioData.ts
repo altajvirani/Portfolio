@@ -306,7 +306,7 @@ export const AWARDS_DATA: AwardItem[] = [
       "Recognized for consistent dedication, dependable support, and steady execution on team priorities.",
     impactHighlight: "Consistent Execution & Team Support",
     documentUrl:
-      "https://drive.google.com/file/d/1WMk7V2mbGI74AZNZn8xqojxuSleQTN_A/view?usp=drive_link",
+      "https://drive.google.com/file/d/1a1hQ3X9-l8KXKs-wOPoRpuokUYnoS0y-/view?usp=drive_link",
     accentColor: "cyan",
   },
   {

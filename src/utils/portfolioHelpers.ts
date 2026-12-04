@@ -856,6 +856,7 @@ export function computeTargetScrollTop(
 
 export function measureStickyClearance(options?: {
   includeMobileExpSticky?: boolean;
+  stickySelector?: string;
   extraPadding?: number;
 }): number {
   if (typeof document === "undefined" || typeof window === "undefined") {
@@ -864,10 +865,11 @@ export function measureStickyClearance(options?: {
   const headerEl = document.querySelector<HTMLElement>("header");
   const headerHeight = headerEl ? headerEl.getBoundingClientRect().height : 64;
   let mobileStickyHeight = 0;
-  if (options?.includeMobileExpSticky && window.innerWidth < 1024) {
-    const mobileStickyEl = document.querySelector<HTMLElement>(
-      '[data-mobile-exp-sticky="true"]',
-    );
+  const selector =
+    options?.stickySelector ??
+    (options?.includeMobileExpSticky ? '[data-mobile-exp-sticky="true"]' : undefined);
+  if (selector && window.innerWidth < 1024) {
+    const mobileStickyEl = document.querySelector<HTMLElement>(selector);
     if (mobileStickyEl) {
       mobileStickyHeight = mobileStickyEl.getBoundingClientRect().height;
     }
@@ -878,7 +880,7 @@ export function measureStickyClearance(options?: {
 
 export function cancelPageSmoothScroll(): void {
   if (typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent("ai-portfolio-cancel-page-scroll"));
+    window.dispatchEvent(new CustomEvent("portfolio-cancel-page-scroll"));
   }
 }
 

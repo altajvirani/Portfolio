@@ -35,6 +35,20 @@ import {
   normalizeWheelDeltaY,
   type SmoothScrollController,
 } from "../utils/portfolioHelpers.ts";
+import {
+  sanitizeConversationHistory,
+  type ConversationTurnItem,
+} from "../shared/chatHistory.ts";
+
+function toHistoryItems(msgs: readonly ChatMessage[]): ConversationTurnItem[] {
+  return msgs.map((m) => ({
+    id: m.id,
+    role: m.role === "user" ? "user" : "model",
+    text: m.content,
+    retryQuery: m.retryQuery,
+    isError: m.isError,
+  }));
+}
 
 function clampScroll(value: number, max: number): number {
   return Math.max(0, Math.min(Math.max(0, max), value));
@@ -124,7 +138,7 @@ function routeVerticalWheelInsideChat(
   }
 }
 
-const CHAT_SESSION_STORAGE_KEY = "altaj_portfolio_chat_session_id";
+const CHAT_SESSION_STORAGE_KEY = "portfolio_chat_session_id";
 const CHAT_SESSION_ID_REGEX = /^[a-zA-Z0-9_-]{8,128}$/;
 
 function generateChatSessionId(): string {
@@ -396,7 +410,7 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
     {
       id: "welcome",
       role: "assistant",
-      content: `Hi! I am Altaj Virani's AI Twin, grounded directly in his canonical profile and resume documents.\n\nAsk me anything about enterprise agentic AI, Model Context Protocol (MCP), Azure Container Apps optimization, SnapWright, Nivesh, IEEE research, awards, or engineering experience — or ask me to help you email, WhatsApp, or call Altaj right here.`,
+      content: `Hi! I am Altaj Virani's AI Twin, grounded directly in his canonical profile and resume documents.\n\nAsk me anything about enterprise agentic AI, Model Context Protocol (MCP), Azure Container Apps optimization, SnapWright, Nivesh, IEEE research, awards, or engineering experience, or ask me to help you email, WhatsApp, or call Altaj right here.`,
       sources: ["altaj-virani-resume"],
       timestamp: new Date().toLocaleTimeString([], {
         hour: "2-digit",
@@ -552,6 +566,9 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
       setIsHydratingSession(false);
       return;
     }
+    if (isModal && !isOpen && messagesRef.current.length > 1) {
+      return;
+    }
     let active = true;
     const controller = new AbortController();
 
@@ -619,7 +636,7 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
               ? { actions: m.actions }
               : {}),
             ...(typeof m.retryQuery === "string" && m.retryQuery.trim()
-              ? { retryQuery: m.retryQuery }
+              ? { retryQuery: m.retryQuery, isError: true }
               : {}),
             timestamp: m.timestamp || "Previous session",
           }));
@@ -637,7 +654,7 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
           });
         }
       } catch {
-        // Silent fallback to clean welcome view
+        // Silent fallback to clean welcome view; retries if reopened before hydration completes
       } finally {
         if (active && !controller.signal.aborted) {
           setIsHydratingSession(false);
@@ -649,7 +666,7 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
       active = false;
       controller.abort();
     };
-  }, []);
+  }, [isModal, isOpen]);
 
   useEffect(() => {
     if (!isModal || !isOpen || !onCloseModal || isVerificationPending) return;
@@ -758,12 +775,14 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
                   sources: ["altaj-virani-resume"],
                   actions: buildFallbackContactActions(),
                   retryQuery: query,
+                  isError: true,
                   timestamp: new Date().toLocaleTimeString([], {
                     hour: "2-digit",
                     minute: "2-digit",
                   }),
                 },
               ]);
+              return;
             },
           );
           return;
@@ -787,6 +806,7 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
             sources: ["altaj-virani-resume"],
             actions: buildFallbackContactActions(),
             retryQuery: query,
+            isError: true,
             timestamp: new Date().toLocaleTimeString([], {
               hour: "2-digit",
               minute: "2-digit",
@@ -802,6 +822,8 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
       const actions: ContactAssistantAction[] = Array.isArray(data.actions)
         ? data.actions
         : [];
+      const hasRetryQuery =
+        typeof data.retryQuery === "string" && data.retryQuery.trim().length > 0;
 
       const assistantMessage: ChatMessage = {
         id: `assistant-${Date.now()}`,
@@ -811,9 +833,10 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
           "The AI Twin is momentarily unavailable. You can retry below or reach Altaj directly via these options.",
         sources: data.sources || ["altaj-virani-resume"],
         ...(actions.length > 0 ? { actions } : {}),
-        ...(typeof data.retryQuery === "string" && data.retryQuery.trim()
-          ? { retryQuery: data.retryQuery }
+        ...(hasRetryQuery
+          ? { retryQuery: data.retryQuery.trim(), isError: true }
           : {}),
+        ...(!data.answer ? { isError: true, retryQuery: query } : {}),
         timestamp: new Date().toLocaleTimeString([], {
           hour: "2-digit",
           minute: "2-digit",
@@ -833,6 +856,7 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
         sources: ["altaj-virani-resume"],
         actions: buildFallbackContactActions(),
         retryQuery: query,
+        isError: true,
         timestamp: new Date().toLocaleTimeString([], {
           hour: "2-digit",
           minute: "2-digit",
@@ -866,11 +890,10 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
         }),
       };
 
-      const historyPayload: Array<{ role: "user" | "model"; text: string }> =
-        messagesRef.current.slice(-4).map((m) => ({
-          role: m.role === "user" ? "user" : "model",
-          text: m.content,
-        }));
+      const historyPayload = sanitizeConversationHistory(
+        toHistoryItems(messagesRef.current),
+        { maxItems: 8, excludeTrailingQuery: query },
+      );
 
       setMessages((prev) => [...prev, userMessage]);
       setIsLoading(true);
@@ -911,7 +934,7 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
       {
         id: "welcome-reset",
         role: "assistant",
-        content: `Conversation reset. Ask any question about Altaj Virani's enterprise AI engineering, MCP toolkits, projects, awards, or Azure cloud systems — or ask me to help you email, WhatsApp, or call Altaj right here.`,
+        content: `Conversation reset. Ask any question about Altaj Virani's enterprise AI engineering, MCP toolkits, projects, awards, or Azure cloud systems, or ask me to help you email, WhatsApp, or call Altaj right here.`,
         sources: ["altaj-virani-resume"],
         timestamp: new Date().toLocaleTimeString([], {
           hour: "2-digit",
@@ -927,11 +950,10 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
       onClearChannelError?.();
       const filtered = messagesRef.current.filter((m) => m.id !== failedMsgId);
       setMessages(filtered);
-      const historyPayload: Array<{ role: "user" | "model"; text: string }> =
-        filtered.slice(-4).map((m) => ({
-          role: m.role === "user" ? "user" : "model",
-          text: m.content,
-        }));
+      const historyPayload = sanitizeConversationHistory(
+        toHistoryItems(filtered),
+        { maxItems: 8, excludeTrailingQuery: retryText },
+      );
       setIsLoading(true);
       await executeChatFetchRef.current(retryText, historyPayload);
     },
@@ -1258,6 +1280,3 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
     </section>
   );
 };
-
-// Backwards-compatibility alias for previous imports
-export const RAGChatbot = AgentChatbot;

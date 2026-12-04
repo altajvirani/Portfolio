@@ -101,7 +101,7 @@ export const ShortcutPalette: React.FC<ShortcutPaletteProps> = ({
     onClose();
     window.setTimeout(() => {
       window.dispatchEvent(
-        new CustomEvent("ai-portfolio-focus-milestone", {
+        new CustomEvent("portfolio-focus-milestone", {
           detail: { id, orgId },
         }),
       );

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import {
   Cpu,
   Network,
@@ -20,10 +20,14 @@ import {
   SkillDomainId,
 } from "../data/skillsData.tsx";
 import {
+  cancelPageSmoothScroll,
+  computeScrollEdgeFades,
+  computeTargetScrollTop,
   filterSkillNodes,
   resolveActiveNodeForFilter,
   getRandomTabColorPalette,
   getTabContrastColors,
+  measureStickyClearance,
   type TabColorTheme,
 } from "../utils/portfolioHelpers.ts";
 import { HoverPopup } from "./HoverPopup.tsx";
@@ -56,6 +60,12 @@ export const SkillsSection: React.FC<SkillsSectionProps> = ({
   const [mobileOpenLayer, setMobileOpenLayer] = useState<SkillDomainId>(
     selectedNode.category,
   );
+  const mobileTrackRef = useRef<HTMLDivElement>(null);
+  const mobileTabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const [mobileTrackFades, setMobileTrackFades] = useState({
+    showLeft: false,
+    showRight: false,
+  });
 
   // Generate random non-repeating colors for skill tabs on mount
   const skillTabColors = useMemo(() => {
@@ -72,6 +82,64 @@ export const SkillsSection: React.FC<SkillsSectionProps> = ({
     setMobileOpenLayer(selectedNode.category);
   }, [selectedNode.category, selectedNode.id]);
 
+  const updateMobileTrackFades = useCallback(() => {
+    const el = mobileTrackRef.current;
+    if (!el) return;
+    const next = computeScrollEdgeFades(
+      el.scrollLeft,
+      el.clientWidth,
+      el.scrollWidth,
+    );
+    setMobileTrackFades((prev) =>
+      prev.showLeft === next.showLeft && prev.showRight === next.showRight
+        ? prev
+        : next,
+    );
+  }, []);
+
+  useEffect(() => {
+    const el = mobileTrackRef.current;
+    if (!el) return;
+    updateMobileTrackFades();
+    el.addEventListener("scroll", updateMobileTrackFades, { passive: true });
+    window.addEventListener("resize", updateMobileTrackFades, {
+      passive: true,
+    });
+    const rafId = requestAnimationFrame(updateMobileTrackFades);
+    return () => {
+      cancelAnimationFrame(rafId);
+      el.removeEventListener("scroll", updateMobileTrackFades);
+      window.removeEventListener("resize", updateMobileTrackFades);
+    };
+  }, [updateMobileTrackFades]);
+
+  useEffect(() => {
+    const container = mobileTrackRef.current;
+    const activeTab = mobileTabRefs.current[filterCategory];
+    if (!container || !activeTab) return;
+    const containerRect = container.getBoundingClientRect();
+    const tabRect = activeTab.getBoundingClientRect();
+    const targetLeft =
+      container.scrollLeft +
+      (tabRect.left - containerRect.left) -
+      container.clientWidth / 2 +
+      tabRect.width / 2;
+    container.scrollTo({
+      left: Math.max(0, targetLeft),
+      behavior: "smooth",
+    });
+  }, [filterCategory]);
+
+  const scrollInspectorTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (scrollInspectorTimerRef.current) {
+        clearTimeout(scrollInspectorTimerRef.current);
+      }
+    };
+  }, []);
+
   const visibleNodes = filterSkillNodes(TECH_NODES, filterCategory);
   const visibleLayers =
     filterCategory === "all"
@@ -79,6 +147,7 @@ export const SkillsSection: React.FC<SkillsSectionProps> = ({
       : SKILL_LAYERS.filter((layer) => layer.id === filterCategory);
 
   const handleFilterClick = (catId: string) => {
+    const groupChanged = catId !== filterCategory;
     onFilterCategoryChange(catId);
     const nextNodeId = resolveActiveNodeForFilter(
       TECH_NODES,
@@ -90,6 +159,36 @@ export const SkillsSection: React.FC<SkillsSectionProps> = ({
     }
     if (catId !== "all") {
       setMobileOpenLayer(catId as SkillDomainId);
+    }
+
+    if (
+      groupChanged &&
+      typeof window !== "undefined" &&
+      window.innerWidth < 1024
+    ) {
+      if (scrollInspectorTimerRef.current) {
+        clearTimeout(scrollInspectorTimerRef.current);
+      }
+      scrollInspectorTimerRef.current = window.setTimeout(() => {
+        const inspector = document.getElementById("skill-inspector");
+        if (!inspector) return;
+        cancelPageSmoothScroll();
+        const clearOffset = measureStickyClearance({
+          stickySelector: '[data-mobile-skills-sticky="true"]',
+          extraPadding: 14,
+        });
+        const maxScroll = Math.max(
+          0,
+          document.documentElement.scrollHeight - window.innerHeight,
+        );
+        const targetTop = computeTargetScrollTop(
+          inspector.getBoundingClientRect().top,
+          window.scrollY || window.pageYOffset || 0,
+          clearOffset,
+          maxScroll,
+        );
+        window.scrollTo({ top: targetTop, behavior: "smooth" });
+      }, 36);
     }
   };
 
@@ -222,56 +321,86 @@ export const SkillsSection: React.FC<SkillsSectionProps> = ({
           </p>
         </div>
 
-        {/* Working Domain Filter Bar with Spring Sliding Pill */}
+        {/* Domain Group Filter & Mobile Sticky Sub-Navigation */}
         <div
-          role="group"
-          aria-label="Filter skills by domain"
-          className="flex items-center gap-2 overflow-x-auto overflow-y-hidden horizontal-scroll-track pb-1 -mx-4 px-4 sm:mx-0 sm:px-0 sm:flex-wrap sm:overflow-visible no-scrollbar"
+          data-mobile-skills-sticky="true"
+          className="sticky top-16 z-30 isolate -mx-4 px-4 sm:-mx-6 sm:px-6 py-2 bg-[#F7F4EE]/95 backdrop-blur-xl backdrop-saturate-150 border-y border-[#DCD5C9] shadow-[0_6px_16px_rgba(24,24,27,0.08)] lg:static lg:mx-0 lg:px-0 lg:py-0 lg:bg-transparent lg:backdrop-blur-none lg:border-0 lg:shadow-none"
         >
-          <span className="text-xs font-mono font-bold text-[#52525B] mr-1 shrink-0">
-            Filter:
-          </span>
-          {[
-            { id: "all", label: "All" },
-            { id: "agentic", label: "Agentic AI & LLMs" },
-            { id: "cloud", label: "Cloud & Infrastructure" },
-            { id: "backend", label: "Languages & Core" },
-            { id: "security", label: "Security & Quality" },
-          ].map((cat) => {
-            const isActive = filterCategory === cat.id;
-            const theme = skillTabColors[cat.id] || {
-              btnClass: "skeuo-btn-cobalt",
-              dot: "bg-[#2563EB]",
-            };
-            const contrast = getTabContrastColors(theme);
-            return (
-              <button
-                key={cat.id}
-                type="button"
-                aria-pressed={isActive}
-                onClick={() => handleFilterClick(cat.id)}
-                className={`relative min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-mono transition-colors flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0 ${
-                  isActive
-                    ? `${contrast.textColor} font-bold`
-                    : "skeuo-btn-ivory text-[#3F3F46]"
-                }`}
-              >
-                {isActive && (
-                  <motion.span
-                    layoutId="skills-filter-pill"
-                    transition={{ type: "spring", stiffness: 420, damping: 30 }}
-                    className={`absolute inset-0 rounded-xl ${theme.btnClass} -z-0`}
-                  />
-                )}
-                <span
-                  className={`relative z-10 w-2 h-2 rounded-full transition-colors ${
-                    isActive ? contrast.dotClass : theme.dot
-                  }`}
-                />
-                <span className="relative z-10">{cat.label}</span>
-              </button>
-            );
-          })}
+          <div className="relative overflow-hidden lg:overflow-visible">
+            <div
+              aria-hidden="true"
+              className={`lg:hidden absolute left-0 top-0 bottom-0 w-6 scroll-blur-left z-10 pointer-events-none transition-opacity duration-200 ${
+                mobileTrackFades.showLeft ? "opacity-100" : "opacity-0"
+              }`}
+            />
+            <div
+              aria-hidden="true"
+              className={`lg:hidden absolute right-0 top-0 bottom-0 w-6 scroll-blur-right z-10 pointer-events-none transition-opacity duration-200 ${
+                mobileTrackFades.showRight ? "opacity-100" : "opacity-0"
+              }`}
+            />
+
+            <div
+              ref={mobileTrackRef}
+              role="group"
+              aria-label="Filter skills by domain"
+              data-mobile-skills-track="true"
+              className="flex items-center gap-2 overflow-x-auto overflow-y-hidden horizontal-scroll-track py-0.5 lg:flex-wrap lg:overflow-visible no-scrollbar"
+            >
+              <span className="text-xs font-mono font-bold text-[#52525B] mr-1 shrink-0">
+                Filter:
+              </span>
+              {[
+                { id: "all", label: "All" },
+                { id: "agentic", label: "Agentic AI & LLMs" },
+                { id: "cloud", label: "Cloud & Infrastructure" },
+                { id: "backend", label: "Languages & Core" },
+                { id: "security", label: "Security & Quality" },
+              ].map((cat) => {
+                const isActive = filterCategory === cat.id;
+                const theme = skillTabColors[cat.id] || {
+                  btnClass: "skeuo-btn-cobalt",
+                  dot: "bg-[#2563EB]",
+                };
+                const contrast = getTabContrastColors(theme);
+                return (
+                  <button
+                    key={cat.id}
+                    ref={(el) => {
+                      mobileTabRefs.current[cat.id] = el;
+                    }}
+                    type="button"
+                    data-mobile-skill-tab={cat.id}
+                    aria-pressed={isActive}
+                    onClick={() => handleFilterClick(cat.id)}
+                    className={`relative min-h-[38px] lg:min-h-[40px] px-3.5 py-1.5 lg:py-2 rounded-xl text-xs font-mono transition-colors flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0 ${
+                      isActive
+                        ? `${contrast.textColor} font-bold`
+                        : "skeuo-btn-ivory text-[#3F3F46]"
+                    }`}
+                  >
+                    {isActive && (
+                      <motion.span
+                        layoutId="skills-filter-pill"
+                        transition={{
+                          type: "spring",
+                          stiffness: 420,
+                          damping: 30,
+                        }}
+                        className={`absolute inset-0 rounded-xl ${theme.btnClass} -z-0`}
+                      />
+                    )}
+                    <span
+                      className={`relative z-10 w-2 h-2 rounded-full transition-colors ${
+                        isActive ? contrast.dotClass : theme.dot
+                      }`}
+                    />
+                    <span className="relative z-10">{cat.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
 
         {/* Interactive Node Canvas + Studio Spec Clipboard Inspector */}

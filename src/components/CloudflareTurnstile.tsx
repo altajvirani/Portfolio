@@ -292,7 +292,7 @@ export const CloudflareTurnstile: React.FC<CloudflareTurnstileProps> = ({
             </div>
             <p className="text-[11px] text-[#64748B] font-mono leading-snug">
               {status === "verified"
-                ? "Verified once — protected against automated scraping."
+                ? "Verified once, protected against automated scraping."
                 : status === "error"
                   ? "Verification challenge didn't complete. Please retry."
                   : "Checking browser environment integrity…"}

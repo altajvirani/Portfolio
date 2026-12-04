@@ -416,7 +416,7 @@ export default function App() {
     window.addEventListener("touchstart", cancelPageScroll, { passive: true });
     window.addEventListener("pointerdown", cancelPageScroll, { passive: true });
     window.addEventListener(
-      "ai-portfolio-cancel-page-scroll",
+      "portfolio-cancel-page-scroll",
       cancelPageScroll,
     );
     return () => {
@@ -425,7 +425,7 @@ export default function App() {
       window.removeEventListener("touchstart", cancelPageScroll);
       window.removeEventListener("pointerdown", cancelPageScroll);
       window.removeEventListener(
-        "ai-portfolio-cancel-page-scroll",
+        "portfolio-cancel-page-scroll",
         cancelPageScroll,
       );
       pageScroller.cancel();
@@ -529,7 +529,7 @@ export default function App() {
           onOpenShortcuts={() => setIsShortcutOpen(true)}
         />
 
-        {/* Fixed Floating Dock — hidden while AI Twin side panel / modal is open */}
+        {/* Fixed Floating Dock: hidden while AI Twin side panel / modal is open */}
         {!isChatModalOpen && (
           <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-40 flex items-center gap-2 pointer-events-none">
             <motion.button
@@ -627,10 +627,10 @@ export default function App() {
                       </h3>
                       <p className="text-xs text-[#52525B] font-sans leading-relaxed">
                         {pendingChallenge.kind === "chat"
-                          ? "Complete one quick check to chat with Altaj’s AI Twin — you won’t be prompted again during your visit."
+                          ? "Complete one quick check to chat with Altaj’s AI Twin; you won’t be prompted again during your visit."
                           : pendingChallenge.channel === "call"
                             ? "Complete one quick check to launch your phone dialer without exposing numbers to bots."
-                            : "Complete one quick check to open WhatsApp chat privately — no repeat prompts during your visit."}
+                            : "Complete one quick check to open WhatsApp chat privately with no repeat prompts during your visit."}
                       </p>
                     </div>
                   </div>

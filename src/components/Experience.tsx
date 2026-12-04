@@ -113,15 +113,15 @@ const OrgLogoPlate: React.FC<OrgLogoPlateProps> = ({
   const [imgFailed, setImgFailed] = useState(false);
 
   const containerClasses = {
-    sm: "h-6 sm:h-7 px-2 rounded-lg",
-    md: "h-7 sm:h-8 px-2.5 rounded-lg",
-    lg: "h-8 sm:h-9 px-2.5 sm:px-3 rounded-xl",
+    sm: "w-8 h-8 p-1 rounded-lg",
+    md: "w-10 h-10 p-1.5 rounded-xl",
+    lg: "w-12 h-12 p-1.5 rounded-xl",
   }[size];
 
-  const imgClasses = {
-    sm: "h-2.5 sm:h-3 max-w-[44px]",
-    md: "h-3 sm:h-3.5 max-w-[56px]",
-    lg: "h-3.5 sm:h-4 max-w-[66px]",
+  const fallbackTextClasses = {
+    sm: "text-[10px]",
+    md: "text-[11px]",
+    lg: "text-xs",
   }[size];
 
   const initials = organization.name
@@ -133,7 +133,7 @@ const OrgLogoPlate: React.FC<OrgLogoPlateProps> = ({
 
   return (
     <div
-      className={`bg-white border border-[#E2DAD0] shadow-[0_2px_6px_rgba(24,24,27,0.06),inset_0_1px_0_#FFFFFF] inline-flex items-center justify-center shrink-0 select-none overflow-hidden ${containerClasses} ${className}`}
+      className={`aspect-square bg-white border border-[#E2DAD0] shadow-[0_2px_6px_rgba(24,24,27,0.06),inset_0_1px_0_#FFFFFF] inline-flex items-center justify-center shrink-0 select-none overflow-hidden ${containerClasses} ${className}`}
     >
       {organization.logoUrl && !imgFailed ? (
         <img
@@ -141,11 +141,11 @@ const OrgLogoPlate: React.FC<OrgLogoPlateProps> = ({
           alt={`${organization.name} logo`}
           referrerPolicy="no-referrer"
           onError={() => setImgFailed(true)}
-          className={`${imgClasses} w-auto object-contain block`}
+          className="w-full h-full object-contain object-center block"
         />
       ) : (
         <span
-          className="font-display font-extrabold tracking-tight text-[11px] sm:text-xs leading-none"
+          className={`font-display font-extrabold tracking-tight leading-none truncate max-w-full ${fallbackTextClasses}`}
           style={{ color: organization.brandColor }}
         >
           {initials}
@@ -548,9 +548,9 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
         scrollToMilestoneRef.current(detail.id, detail.orgId);
       }
     };
-    window.addEventListener("ai-portfolio-focus-milestone", onFocusMilestone);
+    window.addEventListener("portfolio-focus-milestone", onFocusMilestone);
     return () => {
-      window.removeEventListener("ai-portfolio-focus-milestone", onFocusMilestone);
+      window.removeEventListener("portfolio-focus-milestone", onFocusMilestone);
       if (scrollTimeoutRef.current) clearTimeout(scrollTimeoutRef.current);
       if (scrollRunTimerRef.current) clearTimeout(scrollRunTimerRef.current);
       if (scrollSettleTimerRef.current) clearTimeout(scrollSettleTimerRef.current);
@@ -598,7 +598,7 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
           isActive && !options.isUnifiedSingleOrg ? theme.activeRing : ""
         }`}
       >
-        {/* Top Accent Foil Rail — signature mobile timeline strip & unified masthead bar */}
+        {/* Top Accent Foil Rail: signature mobile timeline strip & unified masthead bar */}
         <div
           aria-hidden="true"
           className={`h-1.5 w-full rounded-t-[13px] ${
@@ -715,7 +715,7 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
             {item.summary}
           </p>
 
-          {/* Mobile Toggle for Detailed Contributions — hidden when single-entry auto-expanded */}
+          {/* Mobile Toggle for Detailed Contributions (hidden when single-entry auto-expanded) */}
           {!options.alwaysExpandMobile && (
             <div className="sm:hidden">
               <button
@@ -905,7 +905,7 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
                   type="button"
                   aria-pressed={isSelected}
                   onClick={() => setSelectedOrgFilter(group.organization.id)}
-                  className={`min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-mono font-bold whitespace-nowrap shrink-0 inline-flex items-center gap-2 transition-all cursor-pointer ${
+                  className={`min-h-[40px] px-2.5 py-1 rounded-xl text-xs font-mono font-bold whitespace-nowrap shrink-0 inline-flex items-center gap-2 transition-all cursor-pointer ${
                     isSelected
                       ? "skeuo-btn-cobalt text-white"
                       : "skeuo-btn-ivory text-[#18181B]"
@@ -919,7 +919,7 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
           </div>
         )}
 
-        {/* Mobile Sticky Transit Bar — hidden when only 1 total entry exists */}
+        {/* Mobile Sticky Transit Bar (hidden when only 1 total entry exists) */}
         {!isSingleEntryTotal && visibleItems.length > 1 && (
           <div
             data-mobile-exp-sticky="true"
@@ -1010,7 +1010,7 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
           </div>
         )}
 
-        {/* SINGLE-ENTRY EDITORIAL LAYOUT (when only 1 experience entry exists overall — zero empty sidebar or collapsible void) */}
+        {/* SINGLE-ENTRY EDITORIAL LAYOUT (when only 1 experience entry exists overall: zero empty sidebar or collapsible void) */}
         {isSingleEntryTotal ? (
           <div className="max-w-4xl mx-auto">
             {visibleOrgGroups.map((group) => (
@@ -1334,7 +1334,7 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
                             </div>
                           </div>
 
-                          {/* Collapsed Chapter Preview Tray — ensures collapsing never leaves an empty dead zone */}
+                          {/* Collapsed Chapter Preview Tray: ensures collapsing never leaves an empty dead zone */}
                           <AnimatePresence initial={false}>
                             {isCollapsed && (
                               <motion.div
@@ -1481,7 +1481,7 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
                                         />
                                       </div>
 
-                                      {/* Bottom Vertical Rail Segment (only rendered when another milestone follows — overlaps cleanly into next row with no seam) */}
+                                      {/* Bottom Vertical Rail Segment (only rendered when another milestone follows; overlaps cleanly into next row with no seam) */}
                                       {!isLast && (
                                         <div className="absolute left-1/2 -translate-x-1/2 top-[33px] -bottom-9 w-[3px] bg-[#DED6C8] shadow-[inset_0_1px_1px_rgba(24,24,27,0.16)]" />
                                       )}
