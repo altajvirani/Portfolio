@@ -1,13 +1,42 @@
 import { z } from "zod";
+import applicationData from "../data/applicationDataStore.json" with { type: "json" };
 
 // Avoid Zod's `new Function("")` JIT probe under strict Content-Security-Policy headers.
 z.config({ jitless: true });
 
-export const DEFAULT_RECIPIENT_EMAIL = "altajatwork@gmail.com";
+export const DEFAULT_RECIPIENT_EMAIL =
+  applicationData.contact?.defaultRecipient ||
+  applicationData.portfolio?.socialLinks?.email ||
+  "";
 
 export type ComposerMode = "email" | "whatsapp";
 export type DirectChannel = "call" | "whatsapp";
+export type ChatContactChannel = "email" | DirectChannel;
+export type InlineContactChannelTarget = ChatContactChannel | "all";
 export type EmailClient = "default" | "gmail" | "outlook" | "yahoo";
+
+export interface InlineContactTrigger {
+  channel: InlineContactChannelTarget;
+  templateId?: string;
+}
+
+export type SocialPlatform = string;
+
+export interface VerifiedSocialProfile {
+  platform: SocialPlatform;
+  label: string;
+  url: string;
+  handle: string;
+}
+
+export type InlineSocialTrigger = VerifiedSocialProfile;
+
+export interface ActionDraftPatch {
+  client?: EmailClient;
+  draft?: EmailDraft | WhatsAppDraft;
+  formattedText?: string;
+  needsCompletion?: boolean;
+}
 
 export const EMAIL_CLIENTS: ReadonlyArray<{
   id: EmailClient;
@@ -344,6 +373,7 @@ export type ContactAssistantAction =
       draft: EmailDraft;
       urls: EmailClientUrls;
       needsCompletion?: boolean;
+      defaultOpen?: boolean;
     }
   | {
       id: string;
@@ -352,11 +382,13 @@ export type ContactAssistantAction =
       draft: WhatsAppDraft;
       formattedText: string;
       needsCompletion?: boolean;
+      defaultOpen?: boolean;
     }
   | {
       id: string;
       type: "phone-call";
       label: string;
+      defaultOpen?: boolean;
     };
 
 export function createEmailComposerAction(
@@ -748,4 +780,537 @@ export function executeContactToolCall(
     error: `Unknown tool: ${toolName}`,
     summaryForModel: `Unknown contact tool "${toolName}".`,
   };
+}
+
+const VALID_TEMPLATE_IDS = new Set(CONTACT_MESSAGE_TEMPLATES.map((t) => t.id));
+const KNOWN_PORTFOLIO_HOSTS: Set<string> = (() => {
+  const hosts = new Set<string>();
+  const canonical = applicationData.site?.canonicalUrl;
+  if (typeof canonical === "string" && canonical.trim()) {
+    try {
+      const host = new URL(canonical.trim()).hostname.toLowerCase();
+      hosts.add(host);
+      hosts.add(host.replace(/^www\./, ""));
+    } catch {
+      // Ignore invalid canonicalUrl
+    }
+  }
+  return hosts;
+})();
+
+function inferChannelFromLabel(text?: string | null): InlineContactChannelTarget {
+  const label = (text || "").trim().toLowerCase();
+  if (!label) return "all";
+  if (/\bwhatsapp\b/.test(label)) return "whatsapp";
+  if (/\b(call|phone|dial|voice)\b/.test(label)) return "call";
+  if (/\b(e-?mail|mail)\b/.test(label)) return "email";
+  return "all";
+}
+
+function sanitizeTemplateId(raw: string | null): string | undefined {
+  const normalized = (raw || "").trim().toLowerCase();
+  return VALID_TEMPLATE_IDS.has(normalized) ? normalized : undefined;
+}
+
+/**
+ * Resolves an in-chat markdown link into an interactive channel trigger so clicking
+ * email, WhatsApp, call, or self-referential contact links toggles an in-chat card
+ * instead of navigating away to the portfolio site.
+ */
+export function resolveInlineContactTrigger(
+  href?: string | null,
+  linkText?: string | null,
+  currentOrigin?: string | null,
+): InlineContactTrigger | null {
+  if (typeof href !== "string") return null;
+  const raw = href.trim();
+  if (!raw) return null;
+
+  const hashIdx = raw.indexOf("#");
+  if (hashIdx !== -1) {
+    const hashPart = raw.slice(hashIdx + 1);
+    const [rawName, rawQuery = ""] = hashPart.split("?");
+    const hashName = rawName.trim().toLowerCase();
+    const params = new URLSearchParams(rawQuery);
+    const templateId = sanitizeTemplateId(params.get("template"));
+
+    if (hashName === "chat-email") {
+      return { channel: "email", ...(templateId ? { templateId } : {}) };
+    }
+    if (hashName === "chat-whatsapp") {
+      return { channel: "whatsapp", ...(templateId ? { templateId } : {}) };
+    }
+    if (hashName === "chat-call") {
+      return { channel: "call" };
+    }
+    if (hashName === "chat-contact") {
+      return { channel: "all", ...(templateId ? { templateId } : {}) };
+    }
+  }
+
+  if (/^mailto:/i.test(raw)) {
+    const withoutScheme = raw.slice(7);
+    const [addressPart, queryPart = ""] = withoutScheme.split("?");
+    const recipient = addressPart.trim().toLowerCase();
+    if (!recipient || recipient === DEFAULT_RECIPIENT_EMAIL.toLowerCase()) {
+      const params = new URLSearchParams(queryPart);
+      const templateId = sanitizeTemplateId(params.get("template"));
+      return { channel: "email", ...(templateId ? { templateId } : {}) };
+    }
+    return null;
+  }
+
+  const hasContactLabel =
+    /\b(email|e-mail|mail|whatsapp|call|phone|dial|contact|reach\s*out|message|inquir|connect|talk|hire|chat)\b/i.test(
+      linkText || "",
+    );
+
+  if (
+    raw === "#" ||
+    raw === "#contact" ||
+    raw === "/#contact" ||
+    raw === "/contact" ||
+    raw === "/"
+  ) {
+    if ((raw === "#" || raw === "/") && !hasContactLabel) return null;
+    return { channel: inferChannelFromLabel(linkText) };
+  }
+
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+
+    const browserOrigin =
+      currentOrigin !== undefined
+        ? currentOrigin
+        : typeof window !== "undefined"
+          ? window.location.origin
+          : null;
+    const isSamePortfolioHost =
+      (browserOrigin && parsed.origin === browserOrigin) ||
+      KNOWN_PORTFOLIO_HOSTS.has(parsed.hostname.toLowerCase());
+
+    if (!isSamePortfolioHost) return null;
+
+    const pathNorm = parsed.pathname.replace(/\/+$/, "") || "/";
+    const hashNorm = parsed.hash.toLowerCase();
+    if (
+      hashNorm === "#contact" ||
+      pathNorm === "/contact" ||
+      (pathNorm === "/" && hasContactLabel)
+    ) {
+      return { channel: inferChannelFromLabel(linkText) };
+    }
+  } catch {
+    return null;
+  }
+
+  return null;
+}
+
+/**
+ * Infers if a visitor query clearly asks for one distinct contact channel.
+ * Returns null when zero or multiple channels are named so multi-channel trays stay toggled off.
+ */
+export function inferRequestedContactChannel(
+  query?: string | null,
+): ChatContactChannel | null {
+  if (!query || !query.trim()) return null;
+  const q = query.toLowerCase();
+  const matched: ChatContactChannel[] = [];
+  if (/\b(e-?mail|mail|gmail|outlook|yahoo)\b/.test(q)) {
+    matched.push("email");
+  }
+  if (/\b(whatsapp|wa)\b/.test(q)) {
+    matched.push("whatsapp");
+  }
+  if (/\b(call|phone|dial|ring|speak|voice)\b/.test(q)) {
+    matched.push("call");
+  }
+  return matched.length === 1 ? matched[0] : null;
+}
+
+/**
+ * Computes initial collapsed state for actions attached to a chat message.
+ * Multiple contact channels default to collapsed unless a specific single channel
+ * is explicitly flagged `defaultOpen` or uniquely indicated by the user's query.
+ */
+export function computeDefaultCollapsedActionIds(
+  actions: readonly ContactAssistantAction[] | undefined,
+  query?: string | null,
+): Record<string, boolean> {
+  if (!actions || actions.length <= 1) return {};
+
+  const explicitlyOpen = actions.filter((a) => a.defaultOpen === true);
+  if (explicitlyOpen.length === 1) {
+    const keepId = explicitlyOpen[0].id;
+    return Object.fromEntries(
+      actions.filter((a) => a.id !== keepId).map((a) => [a.id, true]),
+    );
+  }
+
+  const targetedChannel = inferRequestedContactChannel(query);
+  if (targetedChannel) {
+    const matchingIds = new Set(
+      actions
+        .filter((a) => getActionChannel(a) === targetedChannel)
+        .map((a) => a.id),
+    );
+    if (matchingIds.size > 0) {
+      return Object.fromEntries(
+        actions.filter((a) => !matchingIds.has(a.id)).map((a) => [a.id, true]),
+      );
+    }
+  }
+
+  return Object.fromEntries(actions.map((a) => [a.id, true]));
+}
+
+const CONTACT_CHIP_LABELS: Record<InlineContactChannelTarget, string> = {
+  email: "Email",
+  whatsapp: "WhatsApp",
+  call: "Call",
+  all: "Contact",
+};
+
+/**
+ * Returns the canonical display name for an inline contact channel chip so chips
+ * consistently render the channel name rather than raw addresses or URLs.
+ */
+export function getContactChipLabel(
+  channel: InlineContactChannelTarget,
+): string {
+  return CONTACT_CHIP_LABELS[channel];
+}
+
+export function getActionChannel(
+  action: ContactAssistantAction,
+): ChatContactChannel {
+  if (action.type === "email-inquiry") return "email";
+  if (action.type === "whatsapp-message") return "whatsapp";
+  return "call";
+}
+
+export function createComposerActionForChannel(
+  channel: ChatContactChannel,
+  opts: { id?: string; templateId?: string } = {},
+): ContactAssistantAction {
+  if (channel === "email") {
+    return createEmailComposerAction({
+      id: opts.id,
+      templateId: opts.templateId || "intro",
+    });
+  }
+  if (channel === "whatsapp") {
+    return createWhatsAppComposerAction({
+      id: opts.id,
+      templateId: opts.templateId || "intro",
+    });
+  }
+  return createPhoneCallAction(opts.id);
+}
+
+export function applyActionDraftPatch(
+  action: ContactAssistantAction,
+  patch: ActionDraftPatch,
+  recipientEmail = DEFAULT_RECIPIENT_EMAIL,
+): ContactAssistantAction {
+  if (action.type === "email-inquiry") {
+    const nextClient: EmailClient = patch.client || action.client;
+    const rawDraft = patch.draft as Partial<EmailDraft> | undefined;
+    const nextDraft: EmailDraft = {
+      name: typeof rawDraft?.name === "string" ? rawDraft.name : action.draft.name,
+      email: typeof rawDraft?.email === "string" ? rawDraft.email : action.draft.email,
+      subject:
+        typeof rawDraft?.subject === "string"
+          ? rawDraft.subject
+          : action.draft.subject,
+      message:
+        typeof rawDraft?.message === "string"
+          ? rawDraft.message
+          : action.draft.message,
+    };
+    const nextNeedsCompletion =
+      typeof patch.needsCompletion === "boolean"
+        ? patch.needsCompletion
+        : !(
+            nextDraft.name.trim() &&
+            nextDraft.email.trim() &&
+            nextDraft.message.trim()
+          );
+    return {
+      ...action,
+      label: `Open in ${getEmailClientLabel(nextClient)}`,
+      client: nextClient,
+      draft: nextDraft,
+      urls: buildEmailClientUrls(recipientEmail, {
+        name: nextDraft.name.trim() || "Visitor",
+        email: nextDraft.email.trim() || "",
+        subject: nextDraft.subject,
+        message: nextDraft.message,
+      }),
+      ...(nextNeedsCompletion ? { needsCompletion: true } : { needsCompletion: false }),
+    };
+  }
+
+  if (action.type === "whatsapp-message") {
+    const rawDraft = patch.draft as Partial<WhatsAppDraft> | undefined;
+    const nextDraft: WhatsAppDraft = {
+      name: typeof rawDraft?.name === "string" ? rawDraft.name : action.draft.name,
+      message:
+        typeof rawDraft?.message === "string"
+          ? rawDraft.message
+          : action.draft.message,
+    };
+    const nextFormattedText =
+      typeof patch.formattedText === "string"
+        ? patch.formattedText
+        : nextDraft.message.trim()
+          ? formatWhatsAppMessage(nextDraft)
+          : "";
+    const nextNeedsCompletion =
+      typeof patch.needsCompletion === "boolean"
+        ? patch.needsCompletion
+        : !nextDraft.message.trim();
+    return {
+      ...action,
+      draft: nextDraft,
+      formattedText: nextFormattedText,
+      ...(nextNeedsCompletion ? { needsCompletion: true } : { needsCompletion: false }),
+    };
+  }
+
+  return action;
+}
+
+export function toggleMessageContactChannel(params: {
+  messageId: string;
+  actions: readonly ContactAssistantAction[] | undefined;
+  collapsedActionIds: Readonly<Record<string, boolean>>;
+  channel: InlineContactChannelTarget;
+  templateId?: string;
+}): {
+  actions: ContactAssistantAction[];
+  collapsedActionIds: Record<string, boolean>;
+} {
+  const nextActions: ContactAssistantAction[] = [...(params.actions || [])];
+  const nextCollapsed: Record<string, boolean> = { ...params.collapsedActionIds };
+  const targetChannels: ChatContactChannel[] =
+    params.channel === "all" ? ["email", "whatsapp", "call"] : [params.channel];
+
+  if (params.channel === "all") {
+    const existingTargets = nextActions.filter((a) =>
+      targetChannels.includes(getActionChannel(a)),
+    );
+    const anyVisible = existingTargets.some((a) => !nextCollapsed[a.id]);
+    let openedOne = false;
+
+    for (const ch of targetChannels) {
+      let action = nextActions.find((a) => getActionChannel(a) === ch);
+      if (!action) {
+        action = createComposerActionForChannel(ch, {
+          id: `inline-${params.messageId}-${ch}`,
+          templateId: params.templateId,
+        });
+        nextActions.push(action);
+      }
+      if (anyVisible || openedOne) {
+        nextCollapsed[action.id] = true;
+      } else {
+        delete nextCollapsed[action.id];
+        openedOne = true;
+      }
+    }
+    return { actions: nextActions, collapsedActionIds: nextCollapsed };
+  }
+
+  let target = nextActions.find(
+    (a) => getActionChannel(a) === params.channel,
+  );
+  const wasHidden = !target || Boolean(nextCollapsed[target.id]);
+
+  if (!target) {
+    target = createComposerActionForChannel(params.channel, {
+      id: `inline-${params.messageId}-${params.channel}`,
+      templateId: params.templateId,
+    });
+    nextActions.push(target);
+  }
+
+  if (wasHidden) {
+    delete nextCollapsed[target.id];
+    for (const other of nextActions) {
+      if (other.id !== target.id) {
+        nextCollapsed[other.id] = true;
+      }
+    }
+  } else {
+    nextCollapsed[target.id] = true;
+  }
+
+  return { actions: nextActions, collapsedActionIds: nextCollapsed };
+}
+
+const SOCIAL_PLATFORM_LABELS: Record<string, string> = {
+  linkedin: "LinkedIn",
+  github: "GitHub",
+  stackoverflow: "Stack Overflow",
+  x: "X (Twitter)",
+  instagram: "Instagram",
+};
+
+const PREFERRED_SOCIAL_ORDER: readonly string[] = [
+  "linkedin",
+  "github",
+  "stackoverflow",
+  "x",
+  "instagram",
+];
+
+const SOCIAL_HOST_SYNONYMS: Record<string, readonly string[]> = {
+  "x.com": ["x.com", "twitter.com"],
+  "twitter.com": ["x.com", "twitter.com"],
+};
+
+const SOCIAL_HASH_SYNONYMS: Record<string, string> = {
+  twitter: "x",
+};
+
+function deriveSocialHandle(platform: string, parsed: URL): string {
+  const host = parsed.hostname.replace(/^www\./i, "");
+  const cleanPath = parsed.pathname.replace(/\/+$/, "");
+  const segments = cleanPath.split("/").filter(Boolean);
+  if ((platform === "x" || platform === "instagram") && segments[0]) {
+    return `@${segments[0]}`;
+  }
+  if (platform === "stackoverflow" && segments.length >= 2) {
+    return `${host}/${segments.slice(0, 2).join("/")}`;
+  }
+  return `${host}${cleanPath}`;
+}
+
+function buildSocialHostMatchers(
+  platform: string,
+  parsed: URL,
+): { hosts: string[]; matchPath: (normalizedPath: string) => boolean } {
+  const baseHost = parsed.hostname.toLowerCase().replace(/^www\./, "");
+  const synonyms = SOCIAL_HOST_SYNONYMS[baseHost] || [baseHost];
+  const hosts = synonyms.flatMap((h) => [h, `www.${h}`]);
+  const cleanPath = parsed.pathname.replace(/\/+$/, "").toLowerCase() || "/";
+  const segments = cleanPath.split("/").filter(Boolean);
+
+  if (platform === "stackoverflow" && segments[0] === "users" && segments[1]) {
+    const baseUserPath = `/users/${segments[1]}`;
+    return {
+      hosts,
+      matchPath: (p) => p === cleanPath || p === baseUserPath,
+    };
+  }
+
+  return {
+    hosts,
+    matchPath: (p) => p === cleanPath,
+  };
+}
+
+/**
+ * Dynamically builds the verified social profile list from a datastore socialLinks object
+ * (skipping non-URL contact metadata such as email and location).
+ */
+export function buildVerifiedSocialProfiles(
+  rawLinks: Record<string, unknown> | null | undefined =
+    applicationData.portfolio?.socialLinks as Record<string, unknown> | undefined,
+): VerifiedSocialProfile[] {
+  if (!rawLinks || typeof rawLinks !== "object") return [];
+
+  const entries: VerifiedSocialProfile[] = [];
+  for (const [rawKey, rawVal] of Object.entries(rawLinks)) {
+    if (typeof rawVal !== "string") continue;
+    const trimmed = rawVal.trim();
+    if (!trimmed) continue;
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") continue;
+      const platform = rawKey.trim().toLowerCase();
+      const label =
+        SOCIAL_PLATFORM_LABELS[platform] ||
+        platform.charAt(0).toUpperCase() + platform.slice(1);
+      entries.push({
+        platform,
+        label,
+        url: parsed.toString(),
+        handle: deriveSocialHandle(platform, parsed),
+      });
+    } catch {
+      // Non-URL strings such as email/location are excluded from external social profiles
+    }
+  }
+
+  return entries.sort((a, b) => {
+    const rankA = PREFERRED_SOCIAL_ORDER.indexOf(a.platform);
+    const rankB = PREFERRED_SOCIAL_ORDER.indexOf(b.platform);
+    const orderA = rankA === -1 ? Number.MAX_SAFE_INTEGER : rankA;
+    const orderB = rankB === -1 ? Number.MAX_SAFE_INTEGER : rankB;
+    return orderA - orderB;
+  });
+}
+
+export const VERIFIED_SOCIAL_PROFILES: ReadonlyArray<VerifiedSocialProfile> =
+  buildVerifiedSocialProfiles();
+
+export function formatSocialProfileMarkdownLinks(
+  profiles: readonly VerifiedSocialProfile[] = VERIFIED_SOCIAL_PROFILES,
+): string {
+  return profiles.map((p) => `[${p.label}](${p.url})`).join(" ");
+}
+
+/**
+ * Resolves an in-chat Markdown social profile link or #chat-social alias
+ * into a tactile external social chip, while preserving repository/document links.
+ */
+export function resolveInlineSocialTrigger(
+  href?: string | null,
+  profiles: readonly VerifiedSocialProfile[] = VERIFIED_SOCIAL_PROFILES,
+): InlineSocialTrigger | null {
+  if (typeof href !== "string") return null;
+  const raw = href.trim();
+  if (!raw) return null;
+
+  const hashIdx = raw.indexOf("#");
+  if (hashIdx !== -1) {
+    const hashName = raw
+      .slice(hashIdx + 1)
+      .split("?")[0]
+      .trim()
+      .toLowerCase();
+    const aliasMatch = /^(?:chat|social)-([a-z0-9_-]+)$/.exec(hashName);
+    if (aliasMatch) {
+      const rawKey = aliasMatch[1];
+      const canonicalPlatform = SOCIAL_HASH_SYNONYMS[rawKey] || rawKey;
+      const found = profiles.find((p) => p.platform === canonicalPlatform);
+      if (found) return found;
+    }
+  }
+
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    const host = parsed.hostname.toLowerCase();
+    const normalizedPath =
+      parsed.pathname.replace(/\/+$/, "").toLowerCase() || "/";
+    for (const profile of profiles) {
+      const profileUrl = new URL(profile.url);
+      const { hosts, matchPath } = buildSocialHostMatchers(
+        profile.platform,
+        profileUrl,
+      );
+      if (hosts.includes(host) && matchPath(normalizedPath)) {
+        return profile;
+      }
+    }
+  } catch {
+    return null;
+  }
+
+  return null;
 }

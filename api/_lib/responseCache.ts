@@ -2,6 +2,7 @@ import {
   createEmailComposerAction,
   createPhoneCallAction,
   createWhatsAppComposerAction,
+  formatSocialProfileMarkdownLinks,
   type ContactAssistantAction,
 } from "../../src/shared/contactChannels.ts";
 
@@ -268,13 +269,10 @@ class ResponseCacheManager {
 
     // 8. Contact Information
     const contactResponse: CachedAgentResponse = {
-      answer: `You can connect with Altaj Virani directly through these channels, or draft and launch a message right here inside chat:
+      answer: `You can connect with Altaj Virani directly inside chat or browse his verified profiles below (**Mumbai, India**):
 
-- **Email:** [altajatwork@gmail.com](mailto:altajatwork@gmail.com)
-- **WhatsApp & Direct Voice Line:** Tap the protected launch cards below
-- **LinkedIn:** [linkedin.com/in/altajvirani](https://www.linkedin.com/in/altajvirani/)
-- **GitHub:** [github.com/altajvirani](https://github.com/altajvirani)
-- **Location:** Mumbai, India`,
+- **Direct Channels:** [Email](#chat-email) [WhatsApp](#chat-whatsapp) [Call](#chat-call)
+- **Social & Developer Profiles:** ${formatSocialProfileMarkdownLinks()}`,
       sources: ["altaj-virani-resume"],
       chunks: [
         {
@@ -302,13 +300,62 @@ class ResponseCacheManager {
     [
       "how can i contact altaj",
       "how to contact altaj",
+      "how to reach altaj",
+      "how can i reach altaj",
+      "how can i reach out to altaj",
+      "reach out to altaj",
       "contact altaj",
+      "contact details",
+      "contact info",
+      "contact information",
+      "ways to contact altaj",
       "altaj email",
       "what is altaj's email",
       "phone number",
-      "linkedin profile",
-      "github profile",
     ].forEach((k) => this.cache.set(normalizeQueryKey(k), contactResponse));
+
+    // 8b. Social & Developer Profiles (chips only, opened directly on click)
+    const socialsResponse: CachedAgentResponse = {
+      answer: `Here are Altaj Virani's verified social and developer profiles:
+
+${formatSocialProfileMarkdownLinks()}`,
+      sources: ["altaj-virani-resume"],
+      chunks: [
+        {
+          id: "social_profiles",
+          title: "Verified Social & Developer Profiles",
+          source: "altaj-virani-resume",
+        },
+      ],
+      timestamp: Date.now(),
+      ttlMs: Infinity,
+      isPermanent: true,
+    };
+
+    [
+      "socials",
+      "social",
+      "social links",
+      "social media",
+      "social profiles",
+      "what are altaj's socials",
+      "what are his socials",
+      "share altaj's socials",
+      "altaj socials",
+      "linkedin",
+      "linkedin profile",
+      "github",
+      "github profile",
+      "x profile",
+      "twitter",
+      "twitter profile",
+      "instagram",
+      "instagram profile",
+      "stack overflow",
+      "stackoverflow",
+      "stackoverflow profile",
+      "developer profiles",
+    ].forEach((k) => this.cache.set(normalizeQueryKey(k), socialsResponse));
 
     // 9. LTM Work Experience
     const ltmResponse: CachedAgentResponse = {

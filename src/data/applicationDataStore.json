@@ -58,6 +58,7 @@
         "id": "ltm",
         "name": "LTM",
         "logoUrl": "/assets/ltm-logo.svg",
+        "websiteUrl": "https://www.ltm.com/",
         "division": "Microsoft Business Unit (MSBU)",
         "location": "Mumbai, IN",
         "tenure": "Jun 2024 – Present",
@@ -969,9 +970,9 @@
   "knowledgeBase": [
     {
       "id": "profile_overview",
-      "title": "Professional Profile & Executive Summary",
+      "title": "Professional Profile, Contact & Verified Socials",
       "category": "role_summary",
-      "source": "altaj-virani-resume",
+      "source": "altaj-virani-resume & Verified Portfolio Profiles",
       "keywords": [
         "altaj",
         "virani",
@@ -984,9 +985,19 @@
         "bio",
         "who",
         "contact",
-        "email"
+        "email",
+        "social",
+        "socials",
+        "linkedin",
+        "github",
+        "stackoverflow",
+        "stack overflow",
+        "x",
+        "twitter",
+        "instagram",
+        "profiles"
       ],
-      "content": "Altaj Virani is a Software Engineer specializing in Azure AI, agentic AI platforms, LLM integration, and enterprise cloud systems.\nBased in Mumbai, India.\nContact: altajatwork@gmail.com | +91-730-393-4303.\nSummary: Experienced in AI platform engineering and engineering enablement, with a focus on improving productivity and cloud reliability."
+      "content": "Altaj Virani is a Software Engineer specializing in Azure AI, agentic AI platforms, LLM integration, and enterprise cloud systems.\nBased in Mumbai, India.\nContact: altajatwork@gmail.com | +91-730-393-4303.\nSocial & Developer Profiles: LinkedIn (https://www.linkedin.com/in/altajvirani/) | GitHub (https://github.com/altajvirani) | Stack Overflow (https://stackoverflow.com/users/10182929/altaj-virani) | X (Twitter) (https://x.com/AltajVirani) | Instagram (https://www.instagram.com/altajvirani).\nSummary: Experienced in AI platform engineering and engineering enablement, with a focus on improving productivity and cloud reliability."
     },
     {
       "id": "agentic_ai_platform",
@@ -1288,11 +1299,11 @@
       "What is his education & Azure certification stack?"
     ],
     "welcomeMessage": {
-      "content": "Hi! I am Altaj Virani's AI Twin, grounded directly in his canonical profile and resume documents.\n\nAsk me anything about enterprise agentic AI, Model Context Protocol (MCP), Azure Container Apps optimization, SnapWright, Nivesh, IEEE research, awards, or engineering experience.",
+      "content": "Hi! I am Altaj Virani's AI Twin, grounded directly in his canonical profile and resume documents.\n\nAsk me anything about enterprise agentic AI, Model Context Protocol (MCP), Azure Container Apps optimization, SnapWright, Nivesh, IEEE research, awards, or engineering experience, or click [Email](#chat-email), [WhatsApp](#chat-whatsapp), or [Call](#chat-call) right here to reach Altaj.",
       "sources": ["altaj-virani-resume"]
     },
     "resetMessage": {
-      "content": "Conversation reset. Ask any question about Altaj Virani's enterprise AI engineering, MCP toolkits, projects, awards, or Azure cloud systems.",
+      "content": "Conversation reset. Ask any question about Altaj Virani's enterprise AI engineering, MCP toolkits, projects, awards, or Azure cloud systems, or click [Email](#chat-email), [WhatsApp](#chat-whatsapp), or [Call](#chat-call) right here to reach Altaj.",
       "sources": ["altaj-virani-resume"]
     },
     "fallback": {
@@ -1322,6 +1333,19 @@
         {
           "matchTerms": ["ieee", "paper", "t5", "publication"],
           "content": "- **IEEE ICSCSS (2023) Paper**: 'Automatic Question Answer Generation using T5 and NLP'.\n- Combines Google's T5 model with Named Entity Recognition, POS tagging, and Sense2Vec for automated question synthesis and distractor generation."
+        },
+        {
+          "matchTerms": [
+            "social",
+            "socials",
+            "contact",
+            "linkedin",
+            "github",
+            "stackoverflow",
+            "twitter",
+            "instagram"
+          ],
+          "content": "- **Direct Channels**: Click [Email](#chat-email) [WhatsApp](#chat-whatsapp) [Call](#chat-call) right here inside chat.\n- **Social & Developer Profiles**: [LinkedIn](https://www.linkedin.com/in/altajvirani/) [GitHub](https://github.com/altajvirani) [Stack Overflow](https://stackoverflow.com/users/10182929/altaj-virani) [X (Twitter)](https://x.com/AltajVirani) [Instagram](https://www.instagram.com/altajvirani)"
         },
         {
           "matchTerms": [],

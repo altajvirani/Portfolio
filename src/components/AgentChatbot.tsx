@@ -1,4 +1,4 @@
-import React, { memo, useCallback, useEffect, useRef, useState } from "react";
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Send,
   Bot,
@@ -17,17 +17,21 @@ import { motion, AnimatePresence } from "motion/react";
 import { ChatMessage } from "../types.ts";
 import { MarkdownRenderer } from "./MarkdownRenderer.tsx";
 import { TactileSpinner, SkeuoSkeleton } from "./TactileUI.tsx";
+import { ChatActionTray } from "./ChatActionTray.tsx";
 import {
-  ChatActionTray,
   type ActionDraftPatch,
-} from "./ChatActionTray.tsx";
-import {
+  type ChatContactChannel,
   type ContactAssistantAction,
   type DirectChannel,
+  type InlineContactChannelTarget,
+  applyActionDraftPatch,
+  computeDefaultCollapsedActionIds,
   copyTextToClipboard,
   createEmailComposerAction,
   createPhoneCallAction,
   createWhatsAppComposerAction,
+  getActionChannel,
+  toggleMessageContactChannel,
 } from "../shared/contactChannels.ts";
 import {
   computeScrollEdgeFades,
@@ -277,6 +281,12 @@ const ChatMessageRow: React.FC<{
   isCopied: boolean;
   resolvingChannel: DirectChannel | null;
   onLaunchChannel?: (channel: DirectChannel, customText?: string) => void;
+  collapsedActionIds: Readonly<Record<string, boolean>>;
+  onToggleChannel: (
+    messageId: string,
+    channel: InlineContactChannelTarget,
+    templateId?: string,
+  ) => void;
   onActionDraftChange: (actionId: string, patch: ActionDraftPatch) => void;
   onRetryQuery: (retryText: string, failedMsgId: string) => void;
   onCopy: (id: string, text: string) => void;
@@ -287,11 +297,32 @@ const ChatMessageRow: React.FC<{
     isCopied,
     resolvingChannel,
     onLaunchChannel,
+    collapsedActionIds,
+    onToggleChannel,
     onActionDraftChange,
     onRetryQuery,
     onCopy,
   }) => {
     const isUser = msg.role === "user";
+    const visibleActions = useMemo(
+      () =>
+        (msg.actions || []).filter((action) => !collapsedActionIds[action.id]),
+      [msg.actions, collapsedActionIds],
+    );
+    const activeChannels = useMemo(() => {
+      const channels = new Set<ChatContactChannel>();
+      for (const action of visibleActions) {
+        channels.add(getActionChannel(action));
+      }
+      return channels;
+    }, [visibleActions]);
+    const handleInlineToggle = useCallback(
+      (channel: InlineContactChannelTarget, templateId?: string) => {
+        onToggleChannel(msg.id, channel, templateId);
+      },
+      [msg.id, onToggleChannel],
+    );
+
     return (
       <div
         className={`flex items-start gap-2.5 sm:gap-3 ${isUser ? "flex-row-reverse" : ""}`}
@@ -321,10 +352,14 @@ const ChatMessageRow: React.FC<{
             <div className="whitespace-pre-wrap">{msg.content}</div>
           ) : (
             <>
-              <MarkdownRenderer content={msg.content} />
-              {msg.actions && msg.actions.length > 0 && (
+              <MarkdownRenderer
+                content={msg.content}
+                activeChannels={activeChannels}
+                onToggleChannel={handleInlineToggle}
+              />
+              {visibleActions.length > 0 && (
                 <ChatActionTray
-                  actions={msg.actions}
+                  actions={visibleActions}
                   onLaunchChannel={onLaunchChannel}
                   resolvingChannel={resolvingChannel}
                   onActionDraftChange={onActionDraftChange}
@@ -410,7 +445,7 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
     {
       id: "welcome",
       role: "assistant",
-      content: `Hi! I am Altaj Virani's AI Twin, grounded directly in his canonical profile and resume documents.\n\nAsk me anything about enterprise agentic AI, Model Context Protocol (MCP), Azure Container Apps optimization, SnapWright, Nivesh, IEEE research, awards, or engineering experience, or ask me to help you email, WhatsApp, or call Altaj right here.`,
+      content: `Hi! I am Altaj Virani's AI Twin, grounded directly in his canonical profile and resume documents.\n\nAsk me anything about enterprise agentic AI, Model Context Protocol (MCP), Azure Container Apps optimization, SnapWright, Nivesh, IEEE research, awards, or engineering experience, or click [Email](#chat-email), [WhatsApp](#chat-whatsapp), or [Call](#chat-call) right here to reach Altaj.`,
       sources: ["altaj-virani-resume"],
       timestamp: new Date().toLocaleTimeString([], {
         hour: "2-digit",
@@ -436,6 +471,14 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
   isLoadingRef.current = isLoading;
   const prevMessageCountRef = useRef(messages.length);
   const prevLoadingRef = useRef(isLoading);
+  const [collapsedActionIds, setCollapsedActionIds] = useState<
+    Record<string, boolean>
+  >({});
+  const collapsedActionIdsRef = useRef<Record<string, boolean>>(
+    collapsedActionIds,
+  );
+  collapsedActionIdsRef.current = collapsedActionIds;
+  const draftSyncTimersRef = useRef<Record<string, number>>({});
 
   useEffect(() => {
     const controller = createElementSmoothScroller(
@@ -460,6 +503,10 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
       window.removeEventListener("ai-chat-smooth-scroll", onExternalSmoothScroll);
       controller.cancel();
       chatScrollerRef.current = null;
+      for (const timerId of Object.values(draftSyncTimersRef.current)) {
+        window.clearTimeout(timerId);
+      }
+      draftSyncTimersRef.current = {};
     };
   }, []);
 
@@ -642,6 +689,20 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
           }));
 
         if (restored.length > 0 && active) {
+          const validRestoredSources = data.messages.filter(
+            (m) =>
+              Boolean(m) &&
+              (m.role === "user" || m.role === "model") &&
+              typeof m.text === "string" &&
+              m.text.trim().length > 0,
+          );
+          const restoredCollapseEntries = restored.map((rm, rIdx) => {
+            const prevTurn = validRestoredSources[rIdx - 1];
+            const prevUserText =
+              prevTurn?.role === "user" ? prevTurn.text : undefined;
+            return { actions: rm.actions, query: prevUserText };
+          });
+          mergeCollapsedActionDefaults(restoredCollapseEntries);
           setMessages((prev) => {
             if (prev.some((m) => m.id.startsWith("restored-"))) {
               return prev;
@@ -707,6 +768,29 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
     }
   }, [initialQuery, isModal, isOpen]);
 
+  const mergeCollapsedActionDefaults = useCallback(
+    (
+      entries: ReadonlyArray<{
+        actions?: readonly ContactAssistantAction[];
+        query?: string;
+      }>,
+    ) => {
+      const updates: Record<string, boolean> = {};
+      for (const entry of entries) {
+        if (!entry.actions?.length) continue;
+        Object.assign(
+          updates,
+          computeDefaultCollapsedActionIds(entry.actions, entry.query),
+        );
+      }
+      if (Object.keys(updates).length === 0) return;
+      const nextCollapsed = { ...collapsedActionIdsRef.current, ...updates };
+      collapsedActionIdsRef.current = nextCollapsed;
+      setCollapsedActionIds(nextCollapsed);
+    },
+    [],
+  );
+
   const executeChatFetch = async (
     query: string,
     historyPayload: Array<{ role: "user" | "model"; text: string }>,
@@ -765,15 +849,17 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
             },
             () => {
               setIsLoading(false);
+              const fallbackActions = buildFallbackContactActions();
+              mergeCollapsedActionDefaults([{ actions: fallbackActions, query }]);
               setMessages((prev) => [
                 ...prev,
                 {
                   id: `assistant-${Date.now()}`,
                   role: "assistant",
                   content:
-                    "Quick human verification didn't complete yet. Tap **Retry** below to verify and send your question, or contact Altaj directly right here.",
+                    "Quick human verification didn't complete yet. Tap **Retry** below to verify and send your question, or toggle [Email](#chat-email), [WhatsApp](#chat-whatsapp), or [Call](#chat-call) right here.",
                   sources: ["altaj-virani-resume"],
-                  actions: buildFallbackContactActions(),
+                  actions: fallbackActions,
                   retryQuery: query,
                   isError: true,
                   timestamp: new Date().toLocaleTimeString([], {
@@ -791,12 +877,14 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
         const friendlyStatusMsg =
           res.status === 429
             ? errMessage ||
-              "The AI Twin is experiencing high traffic right now. Please wait a moment and tap Retry, or reach Altaj directly below."
+              "The AI Twin is experiencing high traffic right now. Please wait a moment and tap Retry, or reach Altaj directly via [Email](#chat-email), [WhatsApp](#chat-whatsapp), or [Call](#chat-call)."
             : res.status >= 500
-              ? "The AI Twin service is momentarily unavailable. Tap Retry in a moment, or reach Altaj directly right here:"
+              ? "The AI Twin service is momentarily unavailable. Tap Retry in a moment, or reach Altaj directly via [Email](#chat-email), [WhatsApp](#chat-whatsapp), or [Call](#chat-call)."
               : errMessage ||
-                "Unable to process this request right now. Tap Retry below or contact Altaj directly right here.";
+                "Unable to process this request right now. Tap Retry below or reach Altaj via [Email](#chat-email), [WhatsApp](#chat-whatsapp), or [Call](#chat-call).";
 
+        const fallbackActions = buildFallbackContactActions();
+        mergeCollapsedActionDefaults([{ actions: fallbackActions, query }]);
         setMessages((prev) => [
           ...prev,
           {
@@ -804,7 +892,7 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
             role: "assistant",
             content: friendlyStatusMsg,
             sources: ["altaj-virani-resume"],
-            actions: buildFallbackContactActions(),
+            actions: fallbackActions,
             retryQuery: query,
             isError: true,
             timestamp: new Date().toLocaleTimeString([], {
@@ -825,12 +913,14 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
       const hasRetryQuery =
         typeof data.retryQuery === "string" && data.retryQuery.trim().length > 0;
 
+      mergeCollapsedActionDefaults([{ actions, query }]);
+
       const assistantMessage: ChatMessage = {
         id: `assistant-${Date.now()}`,
         role: "assistant",
         content:
           data.answer ||
-          "The AI Twin is momentarily unavailable. You can retry below or reach Altaj directly via these options.",
+          "The AI Twin is momentarily unavailable. You can retry below or reach Altaj directly via [Email](#chat-email), [WhatsApp](#chat-whatsapp), or [Call](#chat-call).",
         sources: data.sources || ["altaj-virani-resume"],
         ...(actions.length > 0 ? { actions } : {}),
         ...(hasRetryQuery
@@ -847,14 +937,16 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
     } catch (err: unknown) {
       const isTimeout = err instanceof Error && err.name === "AbortError";
       const errorMessage = isTimeout
-        ? "The AI Twin is taking longer than expected due to high demand. Tap **Retry** below, or connect directly with Altaj right here:"
-        : "The AI Twin couldn't reach the server right now. Check your connection and tap **Retry**, or connect directly with Altaj right here:";
+        ? "The AI Twin is taking longer than expected due to high demand. Tap **Retry** below, or toggle [Email](#chat-email), [WhatsApp](#chat-whatsapp), or [Call](#chat-call) right here."
+        : "The AI Twin couldn't reach the server right now. Check your connection and tap **Retry**, or toggle [Email](#chat-email), [WhatsApp](#chat-whatsapp), or [Call](#chat-call) right here.";
+      const fallbackActions = buildFallbackContactActions();
+      mergeCollapsedActionDefaults([{ actions: fallbackActions, query }]);
       const assistantMessage: ChatMessage = {
         id: `assistant-${Date.now()}`,
         role: "assistant",
         content: errorMessage,
         sources: ["altaj-virani-resume"],
-        actions: buildFallbackContactActions(),
+        actions: fallbackActions,
         retryQuery: query,
         isError: true,
         timestamp: new Date().toLocaleTimeString([], {
@@ -912,29 +1004,86 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
 
   const handleActionDraftChange = useCallback(
     (actionId: string, patch: ActionDraftPatch) => {
-      void fetch("/api/chat", {
-        method: "PATCH",
-        credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          conversationId: conversationIdRef.current,
-          actionId,
-          patch,
+      setMessages((prev) =>
+        prev.map((m) => {
+          if (!m.actions?.some((a) => a.id === actionId)) return m;
+          return {
+            ...m,
+            actions: m.actions.map((a) =>
+              a.id === actionId ? applyActionDraftPatch(a, patch) : a,
+            ),
+          };
         }),
-      }).catch(() => {
-        // Best-effort draft sync
+      );
+
+      if (actionId.startsWith("inline-")) {
+        return;
+      }
+
+      const existingTimer = draftSyncTimersRef.current[actionId];
+      if (existingTimer !== undefined) {
+        window.clearTimeout(existingTimer);
+      }
+      draftSyncTimersRef.current[actionId] = window.setTimeout(() => {
+        delete draftSyncTimersRef.current[actionId];
+        void fetch("/api/chat", {
+          method: "PATCH",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            conversationId: conversationIdRef.current,
+            actionId,
+            patch,
+          }),
+        }).catch(() => {
+          // Best-effort draft sync
+        });
+      }, 400);
+    },
+    [],
+  );
+
+  const handleToggleMessageChannel = useCallback(
+    (
+      messageId: string,
+      channel: InlineContactChannelTarget,
+      templateId?: string,
+    ) => {
+      const targetMsg = messagesRef.current.find((m) => m.id === messageId);
+      if (!targetMsg) return;
+
+      const next = toggleMessageContactChannel({
+        messageId,
+        actions: targetMsg.actions,
+        collapsedActionIds: collapsedActionIdsRef.current,
+        channel,
+        templateId,
       });
+
+      collapsedActionIdsRef.current = next.collapsedActionIds;
+      setCollapsedActionIds(next.collapsedActionIds);
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === messageId ? { ...m, actions: next.actions } : m,
+        ),
+      );
     },
     [],
   );
 
   const handleClear = () => {
+    for (const timerId of Object.values(draftSyncTimersRef.current)) {
+      window.clearTimeout(timerId);
+    }
+    draftSyncTimersRef.current = {};
+    collapsedActionIdsRef.current = {};
+    setCollapsedActionIds({});
     conversationIdRef.current = rotateStoredSessionId();
     setMessages([
       {
         id: "welcome-reset",
         role: "assistant",
-        content: `Conversation reset. Ask any question about Altaj Virani's enterprise AI engineering, MCP toolkits, projects, awards, or Azure cloud systems, or ask me to help you email, WhatsApp, or call Altaj right here.`,
+        content: `Conversation reset. Ask any question about Altaj Virani's enterprise AI engineering, MCP toolkits, projects, awards, or Azure cloud systems, or click [Email](#chat-email), [WhatsApp](#chat-whatsapp), or [Call](#chat-call) right here to reach Altaj.`,
         sources: ["altaj-virani-resume"],
         timestamp: new Date().toLocaleTimeString([], {
           hour: "2-digit",
@@ -1141,6 +1290,8 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
             isCopied={copiedId === msg.id}
             resolvingChannel={resolvingChannel}
             onLaunchChannel={onLaunchChannel}
+            collapsedActionIds={collapsedActionIds}
+            onToggleChannel={handleToggleMessageChannel}
             onActionDraftChange={handleActionDraftChange}
             onRetryQuery={handleRetryQuery}
             onCopy={handleCopy}

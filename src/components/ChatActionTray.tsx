@@ -13,6 +13,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import {
+  type ActionDraftPatch,
   type ContactAssistantAction,
   type DirectChannel,
   type EmailClient,
@@ -32,12 +33,7 @@ import {
   validateWhatsAppInquiry,
 } from "../shared/contactChannels.ts";
 
-export interface ActionDraftPatch {
-  client?: EmailClient;
-  draft?: EmailDraft | WhatsAppDraft;
-  formattedText?: string;
-  needsCompletion?: boolean;
-}
+export type { ActionDraftPatch };
 
 interface ChatActionTrayProps {
   actions: ContactAssistantAction[];
@@ -61,44 +57,24 @@ const InChatEmailCard: React.FC<{
   );
   const [copied, setCopied] = useState(false);
   const timerRef = useRef<number | null>(null);
-  const syncTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     return () => {
       if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-      if (syncTimerRef.current !== null) window.clearTimeout(syncTimerRef.current);
     };
   }, []);
 
-  const scheduleSync = (
-    nextDraft: EmailDraft,
-    nextClient: EmailClient,
-    immediate = false,
-  ) => {
+  const emitSync = (nextDraft: EmailDraft, nextClient: EmailClient) => {
     if (!onDraftChange) return;
-    if (syncTimerRef.current !== null) {
-      window.clearTimeout(syncTimerRef.current);
-      syncTimerRef.current = null;
-    }
-    const emit = () => {
-      onDraftChange(action.id, {
-        client: nextClient,
-        draft: nextDraft,
-        needsCompletion: !(
-          nextDraft.name.trim() &&
-          nextDraft.email.trim() &&
-          nextDraft.message.trim()
-        ),
-      });
-    };
-    if (immediate) {
-      emit();
-    } else {
-      syncTimerRef.current = window.setTimeout(() => {
-        syncTimerRef.current = null;
-        emit();
-      }, 400);
-    }
+    onDraftChange(action.id, {
+      client: nextClient,
+      draft: nextDraft,
+      needsCompletion: !(
+        nextDraft.name.trim() &&
+        nextDraft.email.trim() &&
+        nextDraft.message.trim()
+      ),
+    });
   };
 
   const currentUrls = buildEmailClientUrls(DEFAULT_RECIPIENT_EMAIL, {
@@ -208,15 +184,13 @@ const InChatEmailCard: React.FC<{
                   type="button"
                   onClick={() => {
                     setError(null);
-                    setDraft((prev) => {
-                      const next = {
-                        ...prev,
-                        subject: preset.subject,
-                        message: preset.buildMessage(prev.name.trim() || undefined),
-                      };
-                      scheduleSync(next, client, true);
-                      return next;
-                    });
+                    const next = {
+                      ...draft,
+                      subject: preset.subject,
+                      message: preset.buildMessage(draft.name.trim() || undefined),
+                    };
+                    setDraft(next);
+                    emitSync(next, client);
                   }}
                   className="px-2.5 py-1 rounded-lg skeuo-btn-ivory font-mono text-[10px] font-bold text-[#334155] inline-flex items-center gap-1.5 cursor-pointer"
                 >
@@ -233,12 +207,9 @@ const InChatEmailCard: React.FC<{
               value={draft.name}
               onChange={(e) => {
                 if (error) setError(null);
-                const val = e.target.value;
-                setDraft((prev) => {
-                  const next = { ...prev, name: val };
-                  scheduleSync(next, client);
-                  return next;
-                });
+                const next = { ...draft, name: e.target.value };
+                setDraft(next);
+                emitSync(next, client);
               }}
               placeholder="Your Name *"
               aria-label="Your name for email"
@@ -249,12 +220,9 @@ const InChatEmailCard: React.FC<{
               value={draft.email}
               onChange={(e) => {
                 if (error) setError(null);
-                const val = e.target.value;
-                setDraft((prev) => {
-                  const next = { ...prev, email: val };
-                  scheduleSync(next, client);
-                  return next;
-                });
+                const next = { ...draft, email: e.target.value };
+                setDraft(next);
+                emitSync(next, client);
               }}
               placeholder="Your Email *"
               aria-label="Your email address"
@@ -266,12 +234,9 @@ const InChatEmailCard: React.FC<{
             type="text"
             value={draft.subject}
             onChange={(e) => {
-              const val = e.target.value;
-              setDraft((prev) => {
-                const next = { ...prev, subject: val };
-                scheduleSync(next, client);
-                return next;
-              });
+              const next = { ...draft, subject: e.target.value };
+              setDraft(next);
+              emitSync(next, client);
             }}
             placeholder="Subject"
             aria-label="Email subject"
@@ -283,12 +248,9 @@ const InChatEmailCard: React.FC<{
             value={draft.message}
             onChange={(e) => {
               if (error) setError(null);
-              const val = e.target.value;
-              setDraft((prev) => {
-                const next = { ...prev, message: val };
-                scheduleSync(next, client);
-                return next;
-              });
+              const next = { ...draft, message: e.target.value };
+              setDraft(next);
+              emitSync(next, client);
             }}
             placeholder="Write or refine your message *"
             aria-label="Email message body"
@@ -304,7 +266,7 @@ const InChatEmailCard: React.FC<{
                   type="button"
                   onClick={() => {
                     setClient(c.id);
-                    scheduleSync(draft, c.id, true);
+                    emitSync(draft, c.id);
                   }}
                   className={`px-2 py-1.5 rounded-lg border text-left font-mono text-[10px] transition-colors cursor-pointer ${
                     selected
@@ -377,7 +339,7 @@ const InChatEmailCard: React.FC<{
             setIsEditing(true);
             const cleared = { name: "", email: "", subject: "", message: "" };
             setDraft(cleared);
-            scheduleSync(cleared, client, true);
+            emitSync(cleared, client);
           }}
           className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl skeuo-btn-ivory disabled:opacity-50 font-mono font-semibold text-[11px] text-[#18181B] cursor-pointer"
           aria-label="Clear in-chat email draft"
@@ -403,37 +365,21 @@ const InChatWhatsAppCard: React.FC<{
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const timerRef = useRef<number | null>(null);
-  const syncTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     return () => {
       if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-      if (syncTimerRef.current !== null) window.clearTimeout(syncTimerRef.current);
     };
   }, []);
 
-  const scheduleSync = (nextDraft: WhatsAppDraft, immediate = false) => {
+  const emitSync = (nextDraft: WhatsAppDraft) => {
     if (!onDraftChange) return;
-    if (syncTimerRef.current !== null) {
-      window.clearTimeout(syncTimerRef.current);
-      syncTimerRef.current = null;
-    }
-    const emit = () => {
-      const hasMsg = nextDraft.message.trim().length > 0;
-      onDraftChange(action.id, {
-        draft: nextDraft,
-        formattedText: hasMsg ? formatWhatsAppMessage(nextDraft) : "",
-        needsCompletion: !hasMsg,
-      });
-    };
-    if (immediate) {
-      emit();
-    } else {
-      syncTimerRef.current = window.setTimeout(() => {
-        syncTimerRef.current = null;
-        emit();
-      }, 400);
-    }
+    const hasMsg = nextDraft.message.trim().length > 0;
+    onDraftChange(action.id, {
+      draft: nextDraft,
+      formattedText: hasMsg ? formatWhatsAppMessage(nextDraft) : "",
+      needsCompletion: !hasMsg,
+    });
   };
 
   const liveFormatted =
@@ -524,14 +470,12 @@ const InChatWhatsAppCard: React.FC<{
                   type="button"
                   onClick={() => {
                     setError(null);
-                    setDraft((prev) => {
-                      const next = {
-                        ...prev,
-                        message: preset.buildMessage(prev.name.trim() || undefined),
-                      };
-                      scheduleSync(next, true);
-                      return next;
-                    });
+                    const next = {
+                      ...draft,
+                      message: preset.buildMessage(draft.name.trim() || undefined),
+                    };
+                    setDraft(next);
+                    emitSync(next);
                   }}
                   className="px-2.5 py-1 rounded-lg skeuo-btn-ivory font-mono text-[10px] font-bold text-[#065F46] inline-flex items-center gap-1.5 cursor-pointer"
                 >
@@ -546,12 +490,9 @@ const InChatWhatsAppCard: React.FC<{
             type="text"
             value={draft.name}
             onChange={(e) => {
-              const val = e.target.value;
-              setDraft((prev) => {
-                const next = { ...prev, name: val };
-                scheduleSync(next);
-                return next;
-              });
+              const next = { ...draft, name: e.target.value };
+              setDraft(next);
+              emitSync(next);
             }}
             placeholder="Your Name (optional)"
             aria-label="Your name for WhatsApp signature"
@@ -564,12 +505,9 @@ const InChatWhatsAppCard: React.FC<{
             value={draft.message}
             onChange={(e) => {
               if (error) setError(null);
-              const val = e.target.value;
-              setDraft((prev) => {
-                const next = { ...prev, message: val };
-                scheduleSync(next);
-                return next;
-              });
+              const next = { ...draft, message: e.target.value };
+              setDraft(next);
+              emitSync(next);
             }}
             placeholder="Write your custom WhatsApp message *"
             aria-label="WhatsApp message body"
@@ -632,7 +570,7 @@ const InChatWhatsAppCard: React.FC<{
             setIsEditing(true);
             const cleared = { name: "", message: "" };
             setDraft(cleared);
-            scheduleSync(cleared, true);
+            emitSync(cleared);
           }}
           className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl skeuo-btn-ivory disabled:opacity-50 font-mono font-semibold text-[11px] text-[#18181B] cursor-pointer"
           aria-label="Clear in-chat WhatsApp message"

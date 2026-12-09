@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import {
   computeActiveSections,
   filterSkillNodes,
@@ -14,7 +16,10 @@ import {
   createSmoothScrollController,
   normalizeWheelDeltaY,
   computeTargetScrollTop,
+  sanitizeOrganizationWebsiteUrl,
+  formatWebsiteDisplayHost,
 } from "./portfolioHelpers";
+import applicationDataStore from "../data/applicationDataStore.json" with { type: "json" };
 import { WORK_EXPERIENCE, ORGANIZATION_PROFILES } from "../data/portfolioData";
 import {
   resolveDirectChannelDestination,
@@ -31,16 +36,28 @@ import {
   CONTACT_MESSAGE_TEMPLATES,
   DEFAULT_RECIPIENT_EMAIL,
   EMAIL_PRESETS,
+  VERIFIED_SOCIAL_PROFILES,
   WHATSAPP_PRESETS,
+  type ContactAssistantAction,
   appendWhatsAppMessageParam,
+  applyActionDraftPatch,
   buildEmailClientUrls,
+  buildVerifiedSocialProfiles,
   createEmailComposerAction,
   executeContactToolCall,
   formatWhatsAppMessage,
+  resolveInlineContactTrigger,
+  resolveInlineSocialTrigger,
+  inferRequestedContactChannel,
+  computeDefaultCollapsedActionIds,
+  getContactChipLabel,
+  toggleMessageContactChannel,
   validateEmailInquiry,
   validateWhatsAppInquiry,
 } from "../shared/contactChannels";
 import {
+  getGroundedSocialProfiles,
+  processAgentQuery,
   SERVICE_UNAVAILABLE_RESPONSE,
 } from "../../api/_lib/groundingEngine";
 import { appendChatTurn, getChatMemory } from "../../api/_lib/chatMemory";
@@ -95,11 +112,33 @@ test("groupExperienceByOrganization groups WORK_EXPERIENCE under LTM with logo a
   assert.equal(groups[0].organization.id, "ltm");
   assert.equal(groups[0].organization.name, "LTM");
   assert.equal(groups[0].organization.logoUrl, "/assets/ltm-logo.svg");
+  assert.equal(groups[0].organization.websiteUrl, "https://www.ltm.com/");
   assert.equal(groups[0].items.length, 3);
   assert.deepEqual(groups[0].roleProgression, [
     "Graduate Engineer Trainee",
     "Software Engineer",
   ]);
+  assert.equal(
+    (applicationDataStore as { portfolio?: { organizations?: { ltm?: { websiteUrl?: string } } } })
+      .portfolio?.organizations?.ltm?.websiteUrl,
+    "https://www.ltm.com/",
+  );
+});
+
+test("sanitizeOrganizationWebsiteUrl and formatWebsiteDisplayHost validate optional org URLs safely", () => {
+  assert.equal(
+    sanitizeOrganizationWebsiteUrl(" https://www.ltm.com/ "),
+    "https://www.ltm.com/",
+  );
+  assert.equal(
+    sanitizeOrganizationWebsiteUrl("http://example.org/careers"),
+    "http://example.org/careers",
+  );
+  assert.equal(sanitizeOrganizationWebsiteUrl("javascript:alert(1)"), null);
+  assert.equal(sanitizeOrganizationWebsiteUrl("   "), null);
+  assert.equal(sanitizeOrganizationWebsiteUrl(undefined), null);
+  assert.equal(formatWebsiteDisplayHost("https://www.ltm.com/"), "ltm.com");
+  assert.equal(formatWebsiteDisplayHost("https://engineering.example.io/"), "engineering.example.io");
 });
 
 test("groupExperienceByOrganization segregates multiple companies and synthesizes fallback metadata", () => {
@@ -135,6 +174,7 @@ test("groupExperienceByOrganization segregates multiple companies and synthesize
   assert.equal(groups.length, 2);
   assert.equal(groups[0].organization.id, "acme");
   assert.equal(groups[0].organization.name, "Acme Cloud");
+  assert.equal(groups[0].organization.websiteUrl, undefined);
   assert.equal(groups[0].organization.tenure, "Jan 2027 – Present");
   assert.equal(groups[0].items.length, 1);
 
@@ -1097,4 +1137,392 @@ test("checkChatRateLimit stops before incrementing daily/global quotas when per-
     if (prevNodeEnv === undefined) delete process.env.NODE_ENV;
     else process.env.NODE_ENV = prevNodeEnv;
   }
+});
+
+test("resolveInlineContactTrigger intercepts #chat-* channels, recipient mailto, and self-links while preserving external URLs", () => {
+  assert.deepEqual(
+    resolveInlineContactTrigger("#chat-email?template=hiring", "Email"),
+    { channel: "email", templateId: "hiring" },
+  );
+  assert.deepEqual(
+    resolveInlineContactTrigger("#chat-whatsapp?template=collaboration", "WhatsApp"),
+    { channel: "whatsapp", templateId: "collaboration" },
+  );
+  assert.deepEqual(
+    resolveInlineContactTrigger("#chat-call", "Call"),
+    { channel: "call" },
+  );
+  assert.deepEqual(
+    resolveInlineContactTrigger("#chat-contact?template=intro", "Reach Out"),
+    { channel: "all", templateId: "intro" },
+  );
+  assert.deepEqual(
+    resolveInlineContactTrigger(`mailto:${DEFAULT_RECIPIENT_EMAIL}`, DEFAULT_RECIPIENT_EMAIL),
+    { channel: "email" },
+  );
+  assert.equal(
+    resolveInlineContactTrigger("mailto:someoneelse@example.com", "Other"),
+    null,
+  );
+  assert.deepEqual(
+    resolveInlineContactTrigger("https://altajvirani.vercel.app/", "Contact Altaj"),
+    { channel: "all" },
+  );
+  assert.deepEqual(
+    resolveInlineContactTrigger("https://altajvirani.vercel.app/#contact", "Email Altaj"),
+    { channel: "email" },
+  );
+  assert.deepEqual(
+    resolveInlineContactTrigger("https://altajvirani.vercel.app/contact", "Message on WhatsApp"),
+    { channel: "whatsapp" },
+  );
+  assert.equal(
+    resolveInlineContactTrigger("https://altajvirani.vercel.app/", "SnapWright"),
+    null,
+  );
+  assert.deepEqual(
+    resolveInlineContactTrigger("#contact", "Direct Call"),
+    { channel: "call" },
+  );
+  assert.equal(
+    resolveInlineContactTrigger("https://github.com/altajvirani", "GitHub"),
+    null,
+  );
+  assert.equal(
+    resolveInlineContactTrigger("https://www.linkedin.com/in/altajvirani/", "LinkedIn"),
+    null,
+  );
+});
+
+test("toggleMessageContactChannel and applyActionDraftPatch toggle inline composers while preserving edited drafts", () => {
+  const firstOpen = toggleMessageContactChannel({
+    messageId: "msg-1",
+    actions: undefined,
+    collapsedActionIds: {},
+    channel: "email",
+    templateId: "hiring",
+  });
+  assert.equal(firstOpen.actions.length, 1);
+  assert.equal(firstOpen.actions[0].id, "inline-msg-1-email");
+  assert.equal(firstOpen.actions[0].type, "email-inquiry");
+  if (firstOpen.actions[0].type === "email-inquiry") {
+    assert.ok(firstOpen.actions[0].draft.subject.includes("Opportunity"));
+  }
+  assert.equal(firstOpen.collapsedActionIds["inline-msg-1-email"], undefined);
+
+  const editedActions: ContactAssistantAction[] = firstOpen.actions.map((action) =>
+    applyActionDraftPatch(action, {
+      client: "gmail",
+      draft: {
+        name: "Jane Doe",
+        email: "jane@acme.com",
+        subject: "Principal AI Architect Role",
+        message: "Would love to discuss our agentic platform role.",
+      },
+    }),
+  );
+  if (editedActions[0].type === "email-inquiry") {
+    assert.equal(editedActions[0].client, "gmail");
+    assert.equal(editedActions[0].label, "Open in Gmail");
+    assert.equal(editedActions[0].needsCompletion, false);
+    assert.ok(editedActions[0].urls.gmailUrl.includes("Principal%20AI%20Architect%20Role"));
+  }
+
+  const collapsed = toggleMessageContactChannel({
+    messageId: "msg-1",
+    actions: editedActions,
+    collapsedActionIds: firstOpen.collapsedActionIds,
+    channel: "email",
+  });
+  assert.equal(collapsed.collapsedActionIds["inline-msg-1-email"], true);
+  assert.equal(collapsed.actions.length, 1);
+  if (collapsed.actions[0].type === "email-inquiry") {
+    assert.equal(collapsed.actions[0].draft.name, "Jane Doe");
+    assert.equal(collapsed.actions[0].draft.subject, "Principal AI Architect Role");
+  }
+
+  const reopened = toggleMessageContactChannel({
+    messageId: "msg-1",
+    actions: collapsed.actions,
+    collapsedActionIds: collapsed.collapsedActionIds,
+    channel: "email",
+  });
+  assert.equal(reopened.collapsedActionIds["inline-msg-1-email"], undefined);
+  if (reopened.actions[0].type === "email-inquiry") {
+    assert.equal(reopened.actions[0].draft.name, "Jane Doe");
+    assert.equal(reopened.actions[0].client, "gmail");
+  }
+
+  const openAll = toggleMessageContactChannel({
+    messageId: "msg-2",
+    actions: undefined,
+    collapsedActionIds: {},
+    channel: "all",
+    templateId: "collaboration",
+  });
+  assert.equal(openAll.actions.length, 3);
+  assert.equal(openAll.collapsedActionIds["inline-msg-2-email"], undefined);
+  assert.equal(openAll.collapsedActionIds["inline-msg-2-whatsapp"], true);
+  assert.equal(openAll.collapsedActionIds["inline-msg-2-call"], true);
+
+  const collapseAll = toggleMessageContactChannel({
+    messageId: "msg-2",
+    actions: openAll.actions,
+    collapsedActionIds: openAll.collapsedActionIds,
+    channel: "all",
+  });
+  assert.equal(collapseAll.collapsedActionIds["inline-msg-2-email"], true);
+  assert.equal(collapseAll.collapsedActionIds["inline-msg-2-whatsapp"], true);
+  assert.equal(collapseAll.collapsedActionIds["inline-msg-2-call"], true);
+
+  const openWhatsAppOnly = toggleMessageContactChannel({
+    messageId: "msg-2",
+    actions: collapseAll.actions,
+    collapsedActionIds: collapseAll.collapsedActionIds,
+    channel: "whatsapp",
+  });
+  assert.equal(openWhatsAppOnly.collapsedActionIds["inline-msg-2-email"], true);
+  assert.equal(openWhatsAppOnly.collapsedActionIds["inline-msg-2-whatsapp"], undefined);
+  assert.equal(openWhatsAppOnly.collapsedActionIds["inline-msg-2-call"], true);
+
+  // Switching to Call collapses WhatsApp while keeping both actions and drafts on msg-2
+  const withWaDraft = openWhatsAppOnly.actions.map((a) =>
+    a.type === "whatsapp-message"
+      ? applyActionDraftPatch(a, { draft: { name: "Alex", message: "Quick sync?" } })
+      : a,
+  );
+  const switchToCall = toggleMessageContactChannel({
+    messageId: "msg-2",
+    actions: withWaDraft,
+    collapsedActionIds: openWhatsAppOnly.collapsedActionIds,
+    channel: "call",
+  });
+  assert.equal(switchToCall.collapsedActionIds["inline-msg-2-email"], true);
+  assert.equal(switchToCall.collapsedActionIds["inline-msg-2-whatsapp"], true);
+  assert.equal(switchToCall.collapsedActionIds["inline-msg-2-call"], undefined);
+  const waAfterSwitch = switchToCall.actions.find((a) => a.type === "whatsapp-message");
+  assert.ok(waAfterSwitch && waAfterSwitch.type === "whatsapp-message");
+  assert.equal(waAfterSwitch.draft.name, "Alex");
+  assert.equal(waAfterSwitch.draft.message, "Quick sync?");
+});
+
+test("cached contact response exposes interactive #chat-* triggers alongside launch cards", () => {
+  const cached = responseCache.get("How can I contact Altaj?");
+  assert.ok(cached, "Expected cached contact response");
+  assert.ok(cached.answer.includes("#chat-email"));
+  assert.ok(cached.answer.includes("#chat-whatsapp"));
+  assert.ok(cached.answer.includes("#chat-call"));
+  for (const profile of VERIFIED_SOCIAL_PROFILES) {
+    assert.ok(cached.answer.includes(profile.url));
+  }
+  assert.ok(!cached.answer.includes("altajvirani.vercel.app"));
+  assert.deepEqual(
+    cached.actions?.map((a) => a.type),
+    ["email-inquiry", "whatsapp-message", "phone-call"],
+  );
+});
+
+test("resolveInlineSocialTrigger resolves verified social URLs and #chat-* aliases while leaving project links intact", () => {
+  assert.equal(resolveInlineSocialTrigger("https://www.linkedin.com/in/altajvirani/")?.platform, "linkedin");
+  assert.equal(resolveInlineSocialTrigger("https://linkedin.com/in/AltajVirani")?.platform, "linkedin");
+  assert.equal(resolveInlineSocialTrigger("https://github.com/altajvirani")?.platform, "github");
+  assert.equal(resolveInlineSocialTrigger("https://github.com/altajvirani/")?.platform, "github");
+  assert.equal(resolveInlineSocialTrigger("https://stackoverflow.com/users/10182929/altaj-virani")?.platform, "stackoverflow");
+  assert.equal(resolveInlineSocialTrigger("https://x.com/AltajVirani")?.platform, "x");
+  assert.equal(resolveInlineSocialTrigger("https://twitter.com/altajvirani")?.platform, "x");
+  assert.equal(resolveInlineSocialTrigger("https://www.instagram.com/altajvirani")?.platform, "instagram");
+
+  // Hash aliases resolve to canonical external profile URLs
+  assert.equal(resolveInlineSocialTrigger("#chat-linkedin")?.url, "https://www.linkedin.com/in/altajvirani/");
+  assert.equal(resolveInlineSocialTrigger("#social-github")?.url, "https://github.com/altajvirani");
+  assert.equal(resolveInlineSocialTrigger("#chat-twitter")?.url, "https://x.com/AltajVirani");
+
+  // Repository links and third-party domains remain regular links
+  assert.equal(resolveInlineSocialTrigger("https://github.com/altajvirani/SnapWright"), null);
+  assert.equal(resolveInlineSocialTrigger("https://www.ltm.com/"), null);
+  assert.equal(resolveInlineSocialTrigger("https://marketplace.visualstudio.com/items?itemName=altajvirani.snapwright"), null);
+});
+
+test("direct social queries hit cached social chips cleanly even mid-conversation and classify as in-domain", async () => {
+  assert.equal(classifyIntentHeuristic("What are his socials?")?.intent, "IN_DOMAIN");
+  assert.equal(classifyIntentHeuristic("Share Altaj's X and Instagram")?.intent, "IN_DOMAIN");
+
+  const socials = responseCache.get("What are Altaj's socials?");
+  assert.ok(socials, "Expected cached socials response");
+  for (const profile of VERIFIED_SOCIAL_PROFILES) {
+    assert.ok(socials.answer.includes(profile.url));
+  }
+  assert.ok(!socials.answer.includes("#chat-email"));
+  assert.equal(socials.actions, undefined);
+
+  // Generic data-driven builder supports arbitrary profiles without hardcoding handles
+  const customProfiles = buildVerifiedSocialProfiles({
+    github: "https://github.com/octocat",
+    x: "https://x.com/octocat",
+    email: "hello@example.com",
+    location: "Remote",
+  });
+  assert.equal(customProfiles.length, 2);
+  assert.equal(customProfiles[0].platform, "github");
+  assert.equal(customProfiles[1].handle, "@octocat");
+  assert.equal(
+    resolveInlineSocialTrigger("https://twitter.com/octocat", customProfiles)?.url,
+    "https://x.com/octocat",
+  );
+
+  // Mid-conversation standalone "socials" resolves cleanly without returning unrelated channels
+  const prevMemoryMode = process.env.CHAT_MEMORY_MODE;
+  const prevDbUrl = process.env.DATABASE_URL;
+  try {
+    process.env.CHAT_MEMORY_MODE = "memory";
+    delete process.env.DATABASE_URL;
+    const grounded = await getGroundedSocialProfiles();
+    assert.equal(grounded.length, 5);
+
+    const midConv = await processAgentQuery(
+      "socials",
+      [
+        { role: "user", text: "How did Altaj cut Key Vault calls 35x?" },
+        { role: "model", text: "He built a 12-hour shared certificate cache." },
+      ],
+      "sess_socials_mid_conv_1234",
+    );
+    for (const profile of VERIFIED_SOCIAL_PROFILES) {
+      assert.ok(midConv.answer.includes(profile.url));
+    }
+    assert.ok(!midConv.answer.includes("#chat-email"));
+    assert.ok(!midConv.answer.includes("SnapWright"));
+    assert.equal(midConv.actions, undefined);
+
+    const phrasedSocials = await processAgentQuery(
+      "give me all his social links",
+      [],
+      "sess_socials_phrased_1234",
+    );
+    for (const profile of VERIFIED_SOCIAL_PROFILES) {
+      assert.ok(phrasedSocials.answer.includes(profile.url));
+    }
+    assert.equal(phrasedSocials.actions, undefined);
+  } finally {
+    if (prevMemoryMode === undefined) delete process.env.CHAT_MEMORY_MODE;
+    else process.env.CHAT_MEMORY_MODE = prevMemoryMode;
+    if (prevDbUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = prevDbUrl;
+  }
+});
+
+test("computeDefaultCollapsedActionIds keeps multiple channels toggled off unless one channel is specifically requested", () => {
+  const emailAction = createEmailComposerAction({ id: "a-email", templateId: "intro" });
+  const waAction = {
+    ...emailAction,
+    id: "a-wa",
+    type: "whatsapp-message" as const,
+    label: "Send via WhatsApp",
+    draft: { name: "", message: "Hello" },
+    formattedText: "Hello",
+  };
+  const callAction: ContactAssistantAction = {
+    id: "a-call",
+    type: "phone-call",
+    label: "Call Direct Voice Line",
+  };
+  const multi = [emailAction, waAction, callAction];
+
+  // Single-channel action stays toggled open automatically
+  assert.deepEqual(computeDefaultCollapsedActionIds([emailAction], "email altaj"), {});
+
+  // Multi-channel generic contact query defaults ALL channels to toggled off
+  assert.deepEqual(
+    computeDefaultCollapsedActionIds(multi, "How can I contact Altaj?"),
+    { "a-email": true, "a-wa": true, "a-call": true },
+  );
+
+  // Multi-channel query naming multiple channels defaults ALL channels to toggled off
+  assert.deepEqual(
+    computeDefaultCollapsedActionIds(multi, "Help me email or WhatsApp Altaj right here"),
+    { "a-email": true, "a-wa": true, "a-call": true },
+  );
+
+  // Multi-channel fallback for an unrelated query defaults ALL channels to toggled off
+  assert.deepEqual(
+    computeDefaultCollapsedActionIds(multi, "Tell me about SnapWright"),
+    { "a-email": true, "a-wa": true, "a-call": true },
+  );
+
+  // Query specifically naming ONE channel keeps ONLY that channel open
+  assert.equal(inferRequestedContactChannel("What is Altaj's email?"), "email");
+  assert.deepEqual(
+    computeDefaultCollapsedActionIds(multi, "What is Altaj's email?"),
+    { "a-wa": true, "a-call": true },
+  );
+
+  assert.equal(inferRequestedContactChannel("Message him on WhatsApp"), "whatsapp");
+  assert.deepEqual(
+    computeDefaultCollapsedActionIds(multi, "Message him on WhatsApp"),
+    { "a-email": true, "a-call": true },
+  );
+
+  // Explicit defaultOpen flag on one action opens only that action
+  assert.deepEqual(
+    computeDefaultCollapsedActionIds(
+      [emailAction, { ...waAction, defaultOpen: true }, callAction],
+      "contact",
+    ),
+    { "a-email": true, "a-call": true },
+  );
+});
+
+test("canonical resume markdown and application datastore include all verified social profiles", () => {
+  const resumeMd = fs.readFileSync(
+    path.resolve(process.cwd(), "public/assets/altaj-virani-resume.md"),
+    "utf8",
+  );
+  const appStore = applicationDataStore as {
+    portfolio?: { socialLinks?: Record<string, string> };
+    knowledgeBase?: Array<{ id?: string; content?: string; keywords?: string[] }>;
+  };
+  const profileEntry = appStore.knowledgeBase?.find(
+    (entry) => entry.id === "profile_overview",
+  );
+  assert.ok(profileEntry?.content, "Expected profile_overview knowledgeBase entry");
+
+  for (const profile of VERIFIED_SOCIAL_PROFILES) {
+    assert.ok(
+      resumeMd.includes(profile.url),
+      `Resume markdown missing social profile URL: ${profile.url}`,
+    );
+    assert.ok(
+      profileEntry.content.includes(profile.url),
+      `applicationDataStore profile_overview missing social profile URL: ${profile.url}`,
+    );
+  }
+  assert.equal(
+    appStore.portfolio?.socialLinks?.stackoverflow,
+    "https://stackoverflow.com/users/10182929/altaj-virani",
+  );
+  assert.equal(appStore.portfolio?.socialLinks?.x, "https://x.com/AltajVirani");
+  assert.equal(
+    appStore.portfolio?.socialLinks?.instagram,
+    "https://www.instagram.com/altajvirani",
+  );
+});
+
+test("getContactChipLabel and resolved social triggers provide consistent canonical channel/platform names", () => {
+  assert.equal(getContactChipLabel("email"), "Email");
+  assert.equal(getContactChipLabel("whatsapp"), "WhatsApp");
+  assert.equal(getContactChipLabel("call"), "Call");
+  assert.equal(getContactChipLabel("all"), "Contact");
+
+  assert.deepEqual(
+    VERIFIED_SOCIAL_PROFILES.map((p) => p.label),
+    ["LinkedIn", "GitHub", "Stack Overflow", "X (Twitter)", "Instagram"],
+  );
+  assert.equal(
+    resolveInlineSocialTrigger(`mailto:${DEFAULT_RECIPIENT_EMAIL}`),
+    null,
+  );
+  assert.equal(
+    resolveInlineContactTrigger(`mailto:${DEFAULT_RECIPIENT_EMAIL}`, DEFAULT_RECIPIENT_EMAIL)?.channel,
+    "email",
+  );
 });

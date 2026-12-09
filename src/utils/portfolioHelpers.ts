@@ -479,11 +479,44 @@ export interface GroupOrganizationMeta {
   id: string;
   name: string;
   logoUrl?: string;
+  websiteUrl?: string;
   division?: string;
   location: string;
   tenure: string;
   employmentType?: string;
   brandColor: string;
+}
+
+/**
+ * Validates an optional organization website URL so only http/https destinations render as clickable links.
+ */
+export function sanitizeOrganizationWebsiteUrl(
+  raw?: string | null,
+): string | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return null;
+    }
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Extracts a concise host label for hover tooltips (e.g. "https://www.ltm.com/" -> "ltm.com").
+ */
+export function formatWebsiteDisplayHost(url: string): string {
+  try {
+    const parsed = new URL(url);
+    return parsed.hostname.replace(/^www\./i, "") || url;
+  } catch {
+    return url;
+  }
 }
 
 export interface OrganizationExperienceGroup<T extends GroupableWorkItem> {

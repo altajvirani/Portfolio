@@ -1,19 +1,22 @@
 import React, { useRef, useState, useEffect, useMemo, useCallback } from "react";
-import { Briefcase, Calendar, ChevronDown, MapPin } from "lucide-react";
+import { Briefcase, Calendar, ChevronDown, ExternalLink, MapPin } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { WORK_EXPERIENCE, ORGANIZATION_PROFILES } from "../data/portfolioData.ts";
 import { TECH_NODES } from "../data/skillsData.tsx";
 import { WorkProject } from "../types.ts";
+import { HoverPopup } from "./HoverPopup.tsx";
 import { SkillChip } from "./SkillChip.tsx";
 import { InteractiveEmphasis, MagneticTitle } from "./InteractiveText.tsx";
 import {
   cancelPageSmoothScroll,
   computeScrollEdgeFades,
   computeTargetScrollTop,
+  formatWebsiteDisplayHost,
   getRandomTabColorPalette,
   getTabContrastColors,
   groupExperienceByOrganization,
   measureStickyClearance,
+  sanitizeOrganizationWebsiteUrl,
   type GroupOrganizationMeta,
   type TabColorTheme,
 } from "../utils/portfolioHelpers.ts";
@@ -154,6 +157,120 @@ const OrgLogoPlate: React.FC<OrgLogoPlateProps> = ({
     </div>
   );
 };
+
+interface OrgIdentityHeaderProps {
+  organization: GroupOrganizationMeta;
+  logoSize: "md" | "lg";
+  nameClassName: string;
+  metaClassName: string;
+  metaRowClassName?: string;
+  divisionClassName: string;
+  wrapperClassName?: string;
+}
+
+const OrgIdentityHeader: React.FC<OrgIdentityHeaderProps> = ({
+  organization,
+  logoSize,
+  nameClassName,
+  metaClassName,
+  metaRowClassName = "flex flex-col sm:flex-row sm:flex-wrap sm:items-baseline gap-x-2.5 gap-y-0.5",
+  divisionClassName,
+  wrapperClassName = "min-w-0 flex flex-col justify-center space-y-0.5",
+}) => {
+  const websiteHref = sanitizeOrganizationWebsiteUrl(organization.websiteUrl);
+  const websiteHost = websiteHref ? formatWebsiteDisplayHost(websiteHref) : null;
+
+  const websiteTooltip =
+    websiteHref && websiteHost ? (
+      <div className="space-y-1 text-xs font-mono">
+        <div className="flex items-center justify-between gap-2 border-b border-[#E5DFD5] pb-1">
+          <span className="font-bold text-[#18181B] truncate">
+            {organization.name}
+          </span>
+          <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#2563EB] shrink-0">
+            <span>{websiteHost}</span>
+            <ExternalLink className="w-2.5 h-2.5" />
+          </span>
+        </div>
+        <p className="text-[11px] text-[#52525B] font-sans leading-snug">
+          Open {organization.name}&apos;s official website in a new tab.
+        </p>
+      </div>
+    ) : null;
+
+  const logoElement = (
+    <OrgLogoPlate organization={organization} size={logoSize} />
+  );
+  const nameHeading = <h3 className={nameClassName}>{organization.name}</h3>;
+
+  return (
+    <div className="flex items-center gap-3 min-w-0 flex-1">
+      {websiteHref && websiteTooltip ? (
+        <HoverPopup content={websiteTooltip} align="left" className="shrink-0">
+          <a
+            href={websiteHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            data-org-website-link="logo"
+            aria-label={`Visit ${organization.name} official website`}
+            onClick={(e) => e.stopPropagation()}
+            className="inline-flex rounded-xl cursor-pointer transition-transform duration-150 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]/40"
+          >
+            {logoElement}
+          </a>
+        </HoverPopup>
+      ) : (
+        logoElement
+      )}
+
+      <div className={wrapperClassName}>
+        <div className={metaRowClassName}>
+          {nameHeading}
+
+          {(organization.employmentType || organization.location) && (
+            <div className={metaClassName}>
+              {organization.employmentType && (
+                <span className="whitespace-nowrap">
+                  {organization.employmentType}
+                </span>
+              )}
+              {organization.employmentType && organization.location && (
+                <span aria-hidden="true" className="text-[#A1A1AA]">
+                  ·
+                </span>
+              )}
+              {organization.location && (
+                <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                  <MapPin className="w-3 h-3 shrink-0" />
+                  <span>{organization.location}</span>
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+
+        {organization.division && (
+          <div className={divisionClassName}>{organization.division}</div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+function shouldIgnoreCardSurfaceClick(
+  event: React.MouseEvent<HTMLElement>,
+): boolean {
+  if (typeof window !== "undefined") {
+    const selected = window.getSelection()?.toString().trim();
+    if (selected) return true;
+  }
+  const target = event.target as HTMLElement | null;
+  return Boolean(
+    target?.closest(
+      'button, a, input, textarea, select, [role="button"], [role="link"], [role="tooltip"], [data-linked-skill-chip], [data-org-website-link], [data-org-toggle], [data-org-collapsed-preview]',
+    ),
+  );
+}
 
 export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
   const cardRefs = useRef<Record<string, HTMLElement | null>>({});
@@ -450,24 +567,27 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
     window.scrollTo({ top: targetTop, behavior: "smooth" });
   }, []);
 
-  const scrollToOrganization = (orgId: string) => {
-    const wasCollapsed = Boolean(collapsedOrgs[orgId]);
-    if (wasCollapsed) {
-      setCollapsedOrgs((prev) => ({ ...prev, [orgId]: false }));
-    }
-    const runOrgScroll = () => {
-      const target =
-        document.getElementById(`org-${orgId}`) || orgRefs.current[orgId];
-      if (target) {
-        scrollToElementCleanly(target);
+  const scrollToOrganization = useCallback(
+    (orgId: string) => {
+      const wasCollapsed = Boolean(collapsedOrgs[orgId]);
+      if (wasCollapsed) {
+        setCollapsedOrgs((prev) => ({ ...prev, [orgId]: false }));
       }
-    };
-    if (wasCollapsed) {
-      window.setTimeout(runOrgScroll, 140);
-    } else {
-      runOrgScroll();
-    }
-  };
+      const runOrgScroll = () => {
+        const target =
+          document.getElementById(`org-${orgId}`) || orgRefs.current[orgId];
+        if (target) {
+          scrollToElementCleanly(target);
+        }
+      };
+      if (wasCollapsed) {
+        window.setTimeout(runOrgScroll, 140);
+      } else {
+        runOrgScroll();
+      }
+    },
+    [collapsedOrgs, scrollToElementCleanly],
+  );
 
   const scrollToMilestone = useCallback(
     (id: string, orgId?: string) => {
@@ -539,6 +659,22 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
   const scrollToMilestoneRef = useRef(scrollToMilestone);
   scrollToMilestoneRef.current = scrollToMilestone;
 
+  const handleEngagementCardClick = useCallback(
+    (e: React.MouseEvent<HTMLElement>, itemId: string, orgId: string) => {
+      if (shouldIgnoreCardSurfaceClick(e)) return;
+      scrollToMilestone(itemId, orgId);
+    },
+    [scrollToMilestone],
+  );
+
+  const handleOrganizationCardClick = useCallback(
+    (e: React.MouseEvent<HTMLElement>, orgId: string) => {
+      if (shouldIgnoreCardSurfaceClick(e)) return;
+      scrollToOrganization(orgId);
+    },
+    [scrollToOrganization],
+  );
+
   useEffect(() => {
     const onFocusMilestone = (event: Event) => {
       const detail = (
@@ -594,7 +730,8 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
           delay: Math.min(idx, 4) * 0.04,
           ease: [0.16, 1, 0.3, 1],
         }}
-        className={`scroll-mt-36 lg:scroll-mt-24 flex-1 min-w-0 relative rounded-2xl paper-cutout ${theme.cardSurface} transition-all duration-300 ${
+        onClick={(e) => handleEngagementCardClick(e, item.id, organization.id)}
+        className={`scroll-mt-36 lg:scroll-mt-24 flex-1 min-w-0 relative rounded-2xl paper-cutout ${theme.cardSurface} transition-all duration-300 cursor-pointer ${
           isActive && !options.isUnifiedSingleOrg ? theme.activeRing : ""
         }`}
       >
@@ -624,39 +761,15 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
         {/* Integrated Organization Identity Header when an organization has a single entry */}
         {options.isUnifiedSingleOrg && (
           <div className="px-5 sm:px-7 py-4 bg-white/80 border-b border-black/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <OrgLogoPlate organization={organization} size="md" />
-              <div className="min-w-0 flex flex-col justify-center">
-                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                  <h3 className="text-base sm:text-lg font-extrabold font-display text-[#18181B] tracking-tight leading-snug">
-                    {organization.name}
-                  </h3>
-                  {(organization.employmentType || organization.location) && (
-                    <div className="inline-flex flex-wrap items-center gap-x-1.5 text-[11px] font-mono text-[#71717A]">
-                      {organization.employmentType && (
-                        <span>{organization.employmentType}</span>
-                      )}
-                      {organization.employmentType && organization.location && (
-                        <span aria-hidden="true" className="text-[#A1A1AA]">
-                          ·
-                        </span>
-                      )}
-                      {organization.location && (
-                        <span className="inline-flex items-center gap-1">
-                          <MapPin className="w-3 h-3 shrink-0" />
-                          <span>{organization.location}</span>
-                        </span>
-                      )}
-                    </div>
-                  )}
-                </div>
-                {organization.division && (
-                  <div className="text-xs font-medium text-[#52525B] font-sans truncate">
-                    {organization.division}
-                  </div>
-                )}
-              </div>
-            </div>
+            <OrgIdentityHeader
+              organization={organization}
+              logoSize="md"
+              nameClassName="text-base sm:text-lg font-extrabold font-display text-[#18181B] tracking-tight leading-snug"
+              metaClassName="inline-flex flex-wrap items-center gap-x-1.5 text-[11px] font-mono text-[#71717A]"
+              metaRowClassName="flex flex-wrap items-baseline gap-x-2 gap-y-0.5"
+              divisionClassName="text-xs font-medium text-[#52525B] font-sans truncate"
+              wrapperClassName="min-w-0 flex flex-col justify-center"
+            />
 
             <div
               className={`self-start sm:self-center inline-flex items-center gap-1.5 text-xs font-mono font-bold whitespace-nowrap shrink-0 tabular-nums ${theme.dateText}`}
@@ -720,9 +833,10 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
             <div className="sm:hidden">
               <button
                 type="button"
-                onClick={() =>
-                  setExpandedCardId(isMobileExpanded ? "" : item.id)
-                }
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setExpandedCardId(isMobileExpanded ? "" : item.id);
+                }}
                 aria-expanded={isMobileExpanded}
                 className="w-full min-h-[42px] px-3.5 py-2 rounded-xl skeuo-btn-ivory text-xs font-mono font-bold text-[#18181B] flex items-center justify-between cursor-pointer"
               >
@@ -840,6 +954,7 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
                 <SkillChip
                   key={node.id}
                   node={node}
+                  stopPropagation={true}
                   onSelect={onSelectSkill}
                 />
               ))}
@@ -1235,7 +1350,10 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
                       whileInView={{ opacity: 1, y: 0 }}
                       viewport={{ once: true, amount: 0.2 }}
                       transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-                      className="skeuo-card rounded-2xl relative z-10"
+                      onClick={(e) =>
+                        handleOrganizationCardClick(e, organization.id)
+                      }
+                      className="skeuo-card rounded-2xl relative z-10 cursor-pointer"
                     >
                       <div className="overflow-hidden rounded-2xl relative">
                         {/* Crisp Signature Brand Hairline Rail (Top) */}
@@ -1256,51 +1374,13 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
                         <div className="p-4 sm:p-5 space-y-3 relative">
                           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
                             {/* Left: Compact Enamel Logo Plate + Organization Identity */}
-                            <div className="flex items-center gap-3 min-w-0 flex-1">
-                              <OrgLogoPlate
-                                organization={organization}
-                                size="lg"
-                              />
-
-                              <div className="min-w-0 flex flex-col justify-center space-y-0.5">
-                                <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-baseline gap-x-2.5 gap-y-0.5">
-                                  <h3 className="text-lg sm:text-xl font-extrabold font-display text-[#18181B] tracking-tight leading-none">
-                                    {organization.name}
-                                  </h3>
-                                  {(organization.employmentType ||
-                                    organization.location) && (
-                                    <div className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs font-mono text-[#71717A]">
-                                      {organization.employmentType && (
-                                        <span className="whitespace-nowrap">
-                                          {organization.employmentType}
-                                        </span>
-                                      )}
-                                      {organization.employmentType &&
-                                        organization.location && (
-                                          <span
-                                            aria-hidden="true"
-                                            className="text-[#A1A1AA]"
-                                          >
-                                            ·
-                                          </span>
-                                        )}
-                                      {organization.location && (
-                                        <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                                          <MapPin className="w-3 h-3 shrink-0" />
-                                          <span>{organization.location}</span>
-                                        </span>
-                                      )}
-                                    </div>
-                                  )}
-                                </div>
-
-                                {organization.division && (
-                                  <div className="text-xs font-medium text-[#3F3F46] font-sans">
-                                    {organization.division}
-                                  </div>
-                                )}
-                              </div>
-                            </div>
+                            <OrgIdentityHeader
+                              organization={organization}
+                              logoSize="lg"
+                              nameClassName="text-lg sm:text-xl font-extrabold font-display text-[#18181B] tracking-tight leading-none"
+                              metaClassName="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs font-mono text-[#71717A]"
+                              divisionClassName="text-xs font-medium text-[#3F3F46] font-sans"
+                            />
 
                             {/* Right: Tenure Readout & Compact Arrow-Only Fold Control */}
                             <div className="flex items-center justify-between sm:justify-end gap-3 pt-2.5 sm:pt-0 border-t sm:border-t-0 border-[#E7E1D6] shrink-0">
@@ -1312,9 +1392,10 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
 
                               <button
                                 type="button"
-                                onClick={() =>
-                                  toggleOrgCollapsed(organization.id)
-                                }
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  toggleOrgCollapsed(organization.id);
+                                }}
                                 aria-expanded={!isCollapsed}
                                 aria-label={`${isCollapsed ? "Expand" : "Collapse"} ${organization.name} engagements`}
                                 title={
@@ -1359,12 +1440,13 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
                                       <button
                                         key={item.id}
                                         type="button"
-                                        onClick={() =>
+                                        onClick={(e) => {
+                                          e.stopPropagation();
                                           scrollToMilestone(
                                             item.id,
                                             organization.id,
-                                          )
-                                        }
+                                          );
+                                        }}
                                         className="w-full text-left px-3 py-2 rounded-xl bg-white/85 hover:bg-white border border-[#E2DAD0] hover:border-[#2563EB]/50 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 cursor-pointer group"
                                       >
                                         <span className="flex items-center gap-2 min-w-0">

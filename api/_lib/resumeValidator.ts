@@ -343,7 +343,7 @@ CRITICAL VERBATIM FIDELITY RULES:
      ## Certifications
 3. PRESERVE EVERY SINGLE HYPERLINK:
    - Every hyperlink from the extracted list above MUST be embedded as a standard Markdown link [Link Text](URL) in the exact section and text where it belongs:
-     - Contact: [altajatwork@gmail.com](mailto:altajatwork@gmail.com), [+917303934303](tel:+917303934303), [LinkedIn](https://www.linkedin.com/in/altajvirani/), [GitHub](https://github.com/altajvirani)
+     - Contact & Socials: [altajatwork@gmail.com](mailto:altajatwork@gmail.com), [+917303934303](tel:+917303934303), [LinkedIn](https://www.linkedin.com/in/altajvirani/), [GitHub](https://github.com/altajvirani), [Stack Overflow](https://stackoverflow.com/users/10182929/altaj-virani), [X (Twitter)](https://x.com/AltajVirani), [Instagram](https://www.instagram.com/altajvirani)
      - Projects: [AutoQAGen](https://github.com/altajvirani/AutoQAGen), [AutoQA Chatbot](https://github.com/altajvirani/AutoQA), [SnapWright](https://marketplace.visualstudio.com/items?itemName=altajvirani.snapwright)
      - Publications: [Automatic Question Answer Generation using T5 and NLP](https://drive.google.com/file/d/1lef8moQmUvzgtEttF1r9qbtEL74lxP0r/view?usp=sharing)
      - Copyrights: [AutoQA AI](https://drive.google.com/file/d/1ae07j8Z6j2pZGD-Qdy74iskDIWAOfpcJ/view)

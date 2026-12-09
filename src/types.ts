@@ -4,6 +4,7 @@ export interface OrganizationProfile {
   id: string;
   name: string;
   logoUrl?: string;
+  websiteUrl?: string;
   division?: string;
   location: string;
   tenure: string;

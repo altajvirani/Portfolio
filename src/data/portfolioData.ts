@@ -37,6 +37,7 @@ export const ORGANIZATION_PROFILES: Record<string, OrganizationProfile> = {
     id: "ltm",
     name: "LTM",
     logoUrl: "/assets/ltm-logo.svg",
+    websiteUrl: "https://www.ltm.com/",
     division: "Microsoft Business Unit (MSBU)",
     location: "Mumbai, IN",
     tenure: "Jun 2024 – Present",

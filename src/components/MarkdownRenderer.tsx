@@ -1,16 +1,112 @@
 import React, { Suspense, lazy, memo, useMemo, useState } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { Check, Copy } from "lucide-react";
+import {
+  ArrowUpRight,
+  Check,
+  Copy,
+  Github,
+  Globe,
+  Instagram,
+  Linkedin,
+  Mail,
+  MessageCircle,
+  PhoneCall,
+  Sparkles,
+} from "lucide-react";
 import { normalizeChatMarkdown } from "../utils/portfolioHelpers.ts";
+import {
+  DEFAULT_RECIPIENT_EMAIL,
+  type ChatContactChannel,
+  type InlineContactChannelTarget,
+  type SocialPlatform,
+  getContactChipLabel,
+  resolveInlineContactTrigger,
+  resolveInlineSocialTrigger,
+} from "../shared/contactChannels.ts";
+
+const DEFAULT_SOCIAL_CHIP_STYLE = {
+  className:
+    "bg-[#FAF8F3] border-[#CBD5E1] text-[#1E293B] hover:bg-[#EFF6FF] hover:border-[#2563EB]",
+  renderIcon: () => <Globe className="w-3 h-3 text-[#2563EB] shrink-0" />,
+};
+
+const XIcon: React.FC<{ className?: string }> = ({ className }) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
+    <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+  </svg>
+);
+
+const StackOverflowIcon: React.FC<{ className?: string }> = ({ className }) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
+    <path d="M18.986 21.865v-6.404h2.134V24H2.88v-8.539h2.13v6.404h13.976zM7.108 17.604h9.545v-2.134H7.108v2.134zm.372-4.52l9.24 2.378.539-2.064-9.24-2.378-.539 2.064zm1.748-4.385l8.47 4.417.973-1.89-8.47-4.417-.973 1.89zm3.32-4.32l7.107 6.444 1.41-1.57-7.107-6.444-1.41 1.57zm5.55-4.379l-1.82 1.096 5.16 8.08 1.82-1.096-5.16-8.08z" />
+  </svg>
+);
+
+const SOCIAL_CHIP_CONFIG: Record<
+  SocialPlatform,
+  { className: string; renderIcon: () => React.ReactNode }
+> = {
+  linkedin: {
+    className:
+      "bg-[#FAFBFD] border-[#BFDBFE] text-[#1E3A8A] hover:bg-[#EFF6FF] hover:border-[#2563EB]",
+    renderIcon: () => <Linkedin className="w-3 h-3 text-[#2563EB] shrink-0" />,
+  },
+  github: {
+    className:
+      "bg-[#F8FAFC] border-[#CBD5E1] text-[#1E293B] hover:bg-[#EFF2F6] hover:border-[#334155]",
+    renderIcon: () => <Github className="w-3 h-3 text-[#18181B] shrink-0" />,
+  },
+  x: {
+    className:
+      "bg-[#FAFAFB] border-[#D4D4D8] text-[#18181B] hover:bg-[#F4F4F5] hover:border-[#18181B]",
+    renderIcon: () => <XIcon className="w-3 h-3 text-[#18181B] shrink-0" />,
+  },
+  instagram: {
+    className:
+      "bg-[#FFFAFC] border-[#FBCFE8] text-[#831843] hover:bg-[#FDF2F8] hover:border-[#DB2777]",
+    renderIcon: () => <Instagram className="w-3 h-3 text-[#DB2777] shrink-0" />,
+  },
+  stackoverflow: {
+    className:
+      "bg-[#FFFCF8] border-[#FED7AA] text-[#9A3412] hover:bg-[#FFF7ED] hover:border-[#EA580C]",
+    renderIcon: () => (
+      <StackOverflowIcon className="w-3 h-3 text-[#EA580C] shrink-0" />
+    ),
+  },
+};
 
 const MermaidDiagram = lazy(() =>
   import("./MermaidDiagram").then((mod) => ({ default: mod.MermaidDiagram }))
 );
 
+function extractReactNodeText(node: React.ReactNode): string {
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(extractReactNodeText).join("");
+  if (React.isValidElement(node)) {
+    const props = node.props as { children?: React.ReactNode };
+    return extractReactNodeText(props.children);
+  }
+  return "";
+}
+
+function isInlineTriggerActive(
+  channel: InlineContactChannelTarget,
+  activeChannels?: ReadonlySet<ChatContactChannel>,
+): boolean {
+  if (!activeChannels || activeChannels.size === 0) return false;
+  if (channel === "all") return activeChannels.size > 0;
+  return activeChannels.has(channel);
+}
+
 interface MarkdownRendererProps {
   content: string;
   className?: string;
+  activeChannels?: ReadonlySet<ChatContactChannel>;
+  onToggleChannel?: (
+    channel: InlineContactChannelTarget,
+    templateId?: string,
+  ) => void;
 }
 
 const CodeBlock: React.FC<{
@@ -69,6 +165,117 @@ const CodeBlock: React.FC<{
   );
 });
 
+function renderAnchorElement(params: {
+  href?: string;
+  children: React.ReactNode;
+  activeChannels?: ReadonlySet<ChatContactChannel>;
+  onToggleChannel?: (
+    channel: InlineContactChannelTarget,
+    templateId?: string,
+  ) => void;
+  currentOrigin: string | null;
+  props: React.AnchorHTMLAttributes<HTMLAnchorElement>;
+}) {
+  const { href, children, activeChannels, onToggleChannel, currentOrigin, props } =
+    params;
+
+  if (onToggleChannel) {
+    const linkText = extractReactNodeText(children);
+    const contactTrigger = resolveInlineContactTrigger(
+      href,
+      linkText,
+      currentOrigin,
+    );
+
+    if (contactTrigger) {
+      const active = isInlineTriggerActive(
+        contactTrigger.channel,
+        activeChannels,
+      );
+      const channelStyle =
+        contactTrigger.channel === "whatsapp"
+          ? active
+            ? "bg-[#ECFDF5] border-[#059669] text-[#065F46] shadow-2xs"
+            : "bg-[#ECFDF5]/60 border-[#A7F3D0] text-[#047857] hover:bg-[#ECFDF5]"
+          : contactTrigger.channel === "call"
+            ? active
+              ? "bg-[#FEF3C7] border-[#D97706] text-[#92400E] shadow-2xs"
+              : "bg-[#FEF3C7]/60 border-[#FDE68A] text-[#92400E] hover:bg-[#FEF3C7]"
+            : active
+              ? "bg-[#E2E8F0] border-[#475569] text-[#0F172A] shadow-2xs"
+              : "bg-[#F1F5F9] border-[#CBD5E1] text-[#1E293B] hover:bg-[#E2E8F0]/75";
+
+      const IconComponent =
+        contactTrigger.channel === "whatsapp"
+          ? MessageCircle
+          : contactTrigger.channel === "call"
+            ? PhoneCall
+            : contactTrigger.channel === "email"
+              ? Mail
+              : Sparkles;
+
+      const chipLabel = getContactChipLabel(contactTrigger.channel);
+      const emailDetail =
+        contactTrigger.channel === "email" && DEFAULT_RECIPIENT_EMAIL
+          ? ` (${DEFAULT_RECIPIENT_EMAIL})`
+          : "";
+
+      return (
+        <button
+          type="button"
+          onClick={() =>
+            onToggleChannel(contactTrigger.channel, contactTrigger.templateId)
+          }
+          aria-pressed={active}
+          title={
+            active
+              ? `Click to hide ${chipLabel}${emailDetail} preview below`
+              : `Click to open ${chipLabel}${emailDetail} right here in chat`
+          }
+          className={`inline-flex items-center gap-1 px-1.5 py-0.5 mx-0.5 my-0.5 rounded-md border font-mono text-[11px] font-bold transition-colors align-baseline cursor-pointer ${channelStyle}`}
+        >
+          <IconComponent className="w-3 h-3 shrink-0" />
+          <span>{chipLabel}</span>
+        </button>
+      );
+    }
+  }
+
+  const socialTrigger = resolveInlineSocialTrigger(href);
+  if (socialTrigger) {
+    const config =
+      SOCIAL_CHIP_CONFIG[socialTrigger.platform] || DEFAULT_SOCIAL_CHIP_STYLE;
+    return (
+      <a
+        href={socialTrigger.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        data-social-chip={socialTrigger.platform}
+        aria-label={`Open ${socialTrigger.label} profile in a new tab`}
+        title={`Open Altaj Virani's ${socialTrigger.label} profile (${socialTrigger.handle}) in a new tab`}
+        className={`inline-flex items-center gap-1 px-1.5 py-0.5 mx-0.5 my-0.5 rounded-md border font-mono text-[11px] font-bold transition-colors align-baseline cursor-pointer no-underline hover:no-underline ${config.className}`}
+        {...props}
+      >
+        {config.renderIcon()}
+        <span>{socialTrigger.label}</span>
+        <ArrowUpRight className="w-2.5 h-2.5 opacity-65 shrink-0" />
+      </a>
+    );
+  }
+
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="text-[#2563EB] hover:underline font-semibold inline-flex items-center gap-0.5"
+      {...props}
+    >
+      {children}
+    </a>
+  );
+}
+
 const MARKDOWN_COMPONENTS: Components = {
   h1: ({ node, ...props }) => (
     <h1
@@ -118,17 +325,13 @@ const MARKDOWN_COMPONENTS: Components = {
       {...props}
     />
   ),
-  a: ({ node, href, children, ...props }) => (
-    <a
-      href={href}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="text-[#2563EB] hover:underline font-semibold inline-flex items-center gap-0.5"
-      {...props}
-    >
-      {children}
-    </a>
-  ),
+  a: ({ node, href, children, ...props }) =>
+    renderAnchorElement({
+      href,
+      children,
+      currentOrigin: null,
+      props,
+    }),
   pre: ({ children }) => {
     const codeElement = React.Children.toArray(children)[0];
     if (React.isValidElement(codeElement)) {
@@ -190,15 +393,35 @@ const MARKDOWN_COMPONENTS: Components = {
 export const MarkdownRenderer: React.FC<MarkdownRendererProps> = memo(({
   content,
   className = "",
+  activeChannels,
+  onToggleChannel,
 }) => {
   const normalizedContent = useMemo(
     () => normalizeChatMarkdown(content),
     [content],
   );
 
+  const components = useMemo<Components>(() => {
+    const currentOrigin =
+      typeof window !== "undefined" ? window.location.origin : null;
+
+    return {
+      ...MARKDOWN_COMPONENTS,
+      a: ({ node, href, children, ...props }) =>
+        renderAnchorElement({
+          href,
+          children,
+          activeChannels,
+          onToggleChannel,
+          currentOrigin,
+          props,
+        }),
+    };
+  }, [activeChannels, onToggleChannel]);
+
   return (
     <div className={`markdown-body text-[#27272A] leading-relaxed ${className}`}>
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={MARKDOWN_COMPONENTS}>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
         {normalizedContent}
       </ReactMarkdown>
     </div>
