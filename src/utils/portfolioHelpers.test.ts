@@ -18,6 +18,9 @@ import {
   computeTargetScrollTop,
   sanitizeOrganizationWebsiteUrl,
   formatWebsiteDisplayHost,
+  toggleExperienceItemId,
+  computeBackToTopMode,
+  computeActiveExperienceId,
 } from "./portfolioHelpers";
 import applicationDataStore from "../data/applicationDataStore.json" with { type: "json" };
 import { WORK_EXPERIENCE, ORGANIZATION_PROFILES } from "../data/portfolioData";
@@ -1526,3 +1529,79 @@ test("getContactChipLabel and resolved social triggers provide consistent canoni
     "email",
   );
 });
+
+test("toggleExperienceItemId toggles items on/off starting from empty default and supports forceExpand", () => {
+  const initial: Record<string, boolean> = {};
+  assert.deepEqual(initial, {});
+
+  const openedFirst = toggleExperienceItemId(initial, "exp-1");
+  assert.deepEqual(openedFirst, { "exp-1": true });
+
+  const openedSecond = toggleExperienceItemId(openedFirst, "exp-2");
+  assert.deepEqual(openedSecond, { "exp-1": true, "exp-2": true });
+
+  // Clicking an expanded item collapses it
+  const collapsedFirst = toggleExperienceItemId(openedSecond, "exp-1");
+  assert.deepEqual(collapsedFirst, { "exp-2": true });
+
+  // forceExpand opens if closed and stays open if already expanded
+  const forcedOpen = toggleExperienceItemId(collapsedFirst, "exp-1", true);
+  assert.deepEqual(forcedOpen, { "exp-2": true, "exp-1": true });
+  const forcedAgain = toggleExperienceItemId(forcedOpen, "exp-1", true);
+  assert.equal(forcedAgain, forcedOpen);
+});
+
+test("computeBackToTopMode switches cleanly between hidden, floating, and footer states", () => {
+  // At top of page, footer off-screen -> hidden
+  assert.equal(
+    computeBackToTopMode({ scrollY: 0, footerTop: 2800, viewportHeight: 900 }),
+    "hidden",
+  );
+  assert.equal(
+    computeBackToTopMode({ scrollY: 180, footerTop: 2620, viewportHeight: 900 }),
+    "hidden",
+  );
+
+  // Scrolled down mid-page, footer still below viewport -> floating above Ask AI Twin
+  assert.equal(
+    computeBackToTopMode({ scrollY: 600, footerTop: 1200, viewportHeight: 900 }),
+    "floating",
+  );
+
+  // Footer comes into view -> docks into footer
+  assert.equal(
+    computeBackToTopMode({ scrollY: 2000, footerTop: 860, viewportHeight: 900 }),
+    "footer",
+  );
+
+  // Short viewport where footer is visible even at scrollY 0 -> docks into footer
+  assert.equal(
+    computeBackToTopMode({ scrollY: 0, footerTop: 700, viewportHeight: 900 }),
+    "footer",
+  );
+});
+
+test("computeActiveExperienceId activates the milestone spanning or closest to the reading anchor", () => {
+  assert.equal(computeActiveExperienceId([], 160), null);
+
+  const cards = [
+    { id: "exp-1", top: 100, bottom: 340 },
+    { id: "exp-2", top: 372, bottom: 612 },
+    { id: "exp-3", top: 644, bottom: 884 },
+  ];
+
+  // Above first card -> first card active
+  assert.equal(computeActiveExperienceId(cards, 60), "exp-1");
+  // Spanning first card
+  assert.equal(computeActiveExperienceId(cards, 200), "exp-1");
+  // In gap closer to second card
+  assert.equal(computeActiveExperienceId(cards, 365), "exp-2");
+  // Spanning second card
+  assert.equal(computeActiveExperienceId(cards, 450), "exp-2");
+  // Spanning third card
+  assert.equal(computeActiveExperienceId(cards, 700), "exp-3");
+  // Past last card -> last card active
+  assert.equal(computeActiveExperienceId(cards, 950), "exp-3");
+});
+
+

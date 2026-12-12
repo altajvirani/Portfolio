@@ -963,6 +963,111 @@ export function scrollToSectionById(
   return true;
 }
 
+/**
+ * Pure helper for toggling an experience entry's expanded state.
+ * Supports explicit forceExpand (e.g. from shortcut deep-links) and
+ * clean collapse when already expanded.
+ */
+export function toggleExperienceItemId(
+  expandedIds: Record<string, boolean>,
+  id: string,
+  forceExpand = false,
+): Record<string, boolean> {
+  if (!id) return expandedIds;
+  const isCurrentlyExpanded = Boolean(expandedIds[id]);
+  if (forceExpand) {
+    if (isCurrentlyExpanded) return expandedIds;
+    return { ...expandedIds, [id]: true };
+  }
+  if (isCurrentlyExpanded) {
+    const next = { ...expandedIds };
+    delete next[id];
+    return next;
+  }
+  return { ...expandedIds, [id]: true };
+}
 
+export type BackToTopMode = "hidden" | "floating" | "footer";
 
+/**
+ * Determines where the Back-to-Top button should appear:
+ * - "footer" when the footer has entered the viewport (hands off to Footer's Top button)
+ * - "floating" when scrolled down past topThreshold and footer is still below the viewport
+ * - "hidden" when near the top of the page and footer is below the viewport
+ */
+export function computeBackToTopMode(params: {
+  scrollY: number;
+  footerTop: number | null;
+  viewportHeight: number;
+  topThreshold?: number;
+  footerBuffer?: number;
+}): BackToTopMode {
+  const {
+    scrollY,
+    footerTop,
+    viewportHeight,
+    topThreshold = 200,
+    footerBuffer = 16,
+  } = params;
+
+  if (
+    footerTop !== null &&
+    Number.isFinite(footerTop) &&
+    footerTop <= viewportHeight - footerBuffer
+  ) {
+    return "footer";
+  }
+
+  if (scrollY > topThreshold) {
+    return "floating";
+  }
+
+  return "hidden";
+}
+
+/**
+ * Resolves which experience milestone card is currently active for the
+ * Experience sub-navigation (mobile sticky transit bar & desktop directory)
+ * given card viewport rects and the sticky reading anchor line.
+ */
+export function computeActiveExperienceId(
+  metrics: SectionRectMetric[],
+  anchorTop: number,
+): string | null {
+  if (!metrics.length) return null;
+
+  // 1. Prefer the card currently spanning the reading anchor line
+  const spanning = metrics.find(
+    (m) => m.top <= anchorTop && m.bottom > anchorTop,
+  );
+  if (spanning) return spanning.id;
+
+  // 2. If scrolled above the first card, activate the first card
+  if (anchorTop < metrics[0].top) {
+    return metrics[0].id;
+  }
+
+  // 3. If scrolled below the last card, activate the last card
+  const last = metrics[metrics.length - 1];
+  if (anchorTop >= last.bottom) {
+    return last.id;
+  }
+
+  // 4. Otherwise pick the card closest to the reading anchor line (e.g. in the gap between cards)
+  let closestId = metrics[0].id;
+  let minDistance = Number.POSITIVE_INFINITY;
+  for (const m of metrics) {
+    const dist =
+      anchorTop < m.top
+        ? m.top - anchorTop
+        : anchorTop > m.bottom
+          ? anchorTop - m.bottom
+          : 0;
+    if (dist < minDistance) {
+      minDistance = dist;
+      closestId = m.id;
+    }
+  }
+  return closestId;
+}
 

@@ -9,6 +9,7 @@ import { SkillChip } from "./SkillChip.tsx";
 import { InteractiveEmphasis, MagneticTitle } from "./InteractiveText.tsx";
 import {
   cancelPageSmoothScroll,
+  computeActiveExperienceId,
   computeScrollEdgeFades,
   computeTargetScrollTop,
   formatWebsiteDisplayHost,
@@ -17,6 +18,7 @@ import {
   groupExperienceByOrganization,
   measureStickyClearance,
   sanitizeOrganizationWebsiteUrl,
+  toggleExperienceItemId,
   type GroupOrganizationMeta,
   type TabColorTheme,
 } from "../utils/portfolioHelpers.ts";
@@ -287,12 +289,14 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
   const scrollRunTimerRef = useRef<number | null>(null);
   const scrollSettleTimerRef = useRef<number | null>(null);
 
-  const [activeId, setActiveId] = useState<string>(
-    WORK_EXPERIENCE[0]?.id ?? "",
+  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
+  const expandedIdsRef = useRef<Record<string, boolean>>(expandedIds);
+  expandedIdsRef.current = expandedIds;
+  const [activeId, setActiveId] = useState<string | null>(
+    WORK_EXPERIENCE[0]?.id ?? null,
   );
-  const [expandedCardId, setExpandedCardId] = useState<string>(
-    WORK_EXPERIENCE[0]?.id ?? "",
-  );
+  const activeIdRef = useRef<string | null>(activeId);
+  activeIdRef.current = activeId;
   const [selectedOrgFilter, setSelectedOrgFilter] = useState<string>("all");
   const [collapsedOrgs, setCollapsedOrgs] = useState<Record<string, boolean>>(
     {},
@@ -328,23 +332,67 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
   const isSingleEntryTotal = visibleItems.length === 1;
 
   const activeOrgGroup = useMemo(() => {
+    if (activeId) {
+      const matched = visibleOrgGroups.find((g) =>
+        g.items.some((item) => item.id === activeId),
+      );
+      if (matched) return matched;
+    }
     return (
       visibleOrgGroups.find((g) =>
-        g.items.some((item) => item.id === activeId),
+        g.items.some((item) => Boolean(expandedIds[item.id])),
       ) || visibleOrgGroups[0]
     );
-  }, [visibleOrgGroups, activeId]);
+  }, [visibleOrgGroups, activeId, expandedIds]);
 
-  // Keep activeId valid whenever org filter changes
+  // Keep activeId within currently filtered visibleItems (never auto-expand any card)
   useEffect(() => {
-    if (
-      visibleItems.length > 0 &&
-      !visibleItems.some((item) => item.id === activeId)
-    ) {
+    if (!visibleItems.length) {
+      setActiveId(null);
+      return;
+    }
+    if (!activeId || !visibleItems.some((item) => item.id === activeId)) {
       setActiveId(visibleItems[0].id);
-      setExpandedCardId(visibleItems[0].id);
     }
   }, [visibleItems, activeId]);
+
+  // Scroll-spy: continuously activate the relevant sub-nav tab for the milestone in view
+  useEffect(() => {
+    const updateActiveFromScroll = () => {
+      if (isProgrammaticScrollRef.current) return;
+      const anchorTop = measureStickyClearance({
+        includeMobileExpSticky: true,
+        extraPadding: 44,
+      });
+      const metrics: { id: string; top: number; bottom: number }[] = [];
+      for (const item of visibleItems) {
+        const el =
+          cardRefs.current[item.id] ||
+          document.getElementById(`exp-${item.id}`);
+        if (!el) continue;
+        const rect = el.getBoundingClientRect();
+        if (rect.height <= 0) continue;
+        metrics.push({ id: item.id, top: rect.top, bottom: rect.bottom });
+      }
+      if (!metrics.length) return;
+      const nextId = computeActiveExperienceId(metrics, anchorTop);
+      if (nextId && nextId !== activeIdRef.current) {
+        setActiveId(nextId);
+      }
+    };
+
+    updateActiveFromScroll();
+    window.addEventListener("scroll", updateActiveFromScroll, {
+      passive: true,
+    });
+    window.addEventListener("resize", updateActiveFromScroll, {
+      passive: true,
+    });
+    return () => {
+      window.removeEventListener("scroll", updateActiveFromScroll);
+      window.removeEventListener("resize", updateActiveFromScroll);
+    };
+  }, [visibleItems, collapsedOrgs, expandedIds]);
 
   // Generate random non-repeating colors for timeline tabs on mount
   const tabThemes = useMemo(() => {
@@ -417,84 +465,9 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
     };
   }, [visibleItems, updateDesktopDirFades]);
 
-  // Keep activeId synchronized with scroll position across all visible engagements
-  useEffect(() => {
-    let rafId = 0;
-
-    const updateActiveMilestone = () => {
-      if (isProgrammaticScrollRef.current) return;
-
-      const milestones = visibleItems
-        .map((item) => ({
-          id: item.id,
-          el:
-            cardRefs.current[item.id] ||
-            document.getElementById(`exp-${item.id}`),
-        }))
-        .filter((m): m is { id: string; el: HTMLElement } => Boolean(m.el));
-
-      if (!milestones.length) return;
-
-      const focalLine = Math.min(220, Math.max(130, window.innerHeight * 0.28));
-
-      for (const m of milestones) {
-        const rect = m.el.getBoundingClientRect();
-        if (rect.top <= focalLine && rect.bottom > focalLine) {
-          setActiveId((prev) => (prev === m.id ? prev : m.id));
-          return;
-        }
-      }
-
-      const firstRect = milestones[0].el.getBoundingClientRect();
-      if (firstRect.top > focalLine) {
-        setActiveId((prev) =>
-          prev === milestones[0].id ? prev : milestones[0].id,
-        );
-        return;
-      }
-
-      const lastRect =
-        milestones[milestones.length - 1].el.getBoundingClientRect();
-      if (lastRect.bottom <= focalLine) {
-        setActiveId((prev) =>
-          prev === milestones[milestones.length - 1].id
-            ? prev
-            : milestones[milestones.length - 1].id,
-        );
-        return;
-      }
-
-      let closestId = milestones[0].id;
-      let minDistance = Infinity;
-      for (const m of milestones) {
-        const rect = m.el.getBoundingClientRect();
-        const dist = Math.abs(rect.top - focalLine);
-        if (dist < minDistance) {
-          minDistance = dist;
-          closestId = m.id;
-        }
-      }
-      setActiveId((prev) => (prev === closestId ? prev : closestId));
-    };
-
-    const handleScrollOrResize = () => {
-      cancelAnimationFrame(rafId);
-      rafId = requestAnimationFrame(updateActiveMilestone);
-    };
-
-    updateActiveMilestone();
-    window.addEventListener("scroll", handleScrollOrResize, { passive: true });
-    window.addEventListener("resize", handleScrollOrResize, { passive: true });
-
-    return () => {
-      cancelAnimationFrame(rafId);
-      window.removeEventListener("scroll", handleScrollOrResize);
-      window.removeEventListener("resize", handleScrollOrResize);
-    };
-  }, [visibleItems]);
-
   // Keep active desktop directory item scrolled into view inside the directory box only (never scrolls window)
   useEffect(() => {
+    if (!activeId) return;
     const container = desktopDirContainerRef.current;
     const activeDirItem = desktopDirItemRefs.current[activeId];
     if (!container || !activeDirItem) return;
@@ -523,8 +496,9 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
     }
   }, [activeId]);
 
-  // Automatically slide the mobile horizontal tab track so activeId stays centered
+  // Center the active tab inside the mobile horizontal track
   useEffect(() => {
+    if (!activeId) return;
     const container = mobileTrackRef.current;
     const activeTab = mobileTabRefs.current[activeId];
     if (!container || !activeTab) return;
@@ -589,20 +563,51 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
     [collapsedOrgs, scrollToElementCleanly],
   );
 
-  const scrollToMilestone = useCallback(
-    (id: string, orgId?: string) => {
+  const toggleMilestone = useCallback(
+    (
+      id: string,
+      orgId?: string,
+      options?: {
+        scrollOnExpand?: boolean;
+        forceExpand?: boolean;
+        fromSubNav?: boolean;
+      },
+    ) => {
+      const isCurrentlyExpanded = Boolean(expandedIdsRef.current[id]);
+      const isCurrentlyActive = activeIdRef.current === id;
       const wasCollapsed = Boolean(orgId && collapsedOrgs[orgId]);
+
+      // Always activate the relevant tab in the sub-nav immediately
+      setActiveId(id);
+
+      // Un-collapse the parent company chapter first if it was collapsed
       if (orgId && wasCollapsed) {
         setCollapsedOrgs((prev) => ({ ...prev, [orgId]: false }));
       }
+
+      // If clicking an off-screen already-expanded tab in the sub-nav, jump to it first without collapsing
+      const shouldForceExpand =
+        Boolean(options?.forceExpand) ||
+        wasCollapsed ||
+        (Boolean(options?.fromSubNav) &&
+          isCurrentlyExpanded &&
+          !isCurrentlyActive);
+
+      const willExpand = shouldForceExpand || !isCurrentlyExpanded;
+
+      setExpandedIds((prev) =>
+        toggleExperienceItemId(prev, id, shouldForceExpand),
+      );
+
+      if (!willExpand || !options?.scrollOnExpand) {
+        return;
+      }
+
       if (scrollTimeoutRef.current) clearTimeout(scrollTimeoutRef.current);
       if (scrollRunTimerRef.current) clearTimeout(scrollRunTimerRef.current);
       if (scrollSettleTimerRef.current) clearTimeout(scrollSettleTimerRef.current);
 
       isProgrammaticScrollRef.current = true;
-      setActiveId(id);
-      setExpandedCardId(id);
-
       scrollTimeoutRef.current = window.setTimeout(() => {
         isProgrammaticScrollRef.current = false;
       }, 950);
@@ -656,23 +661,23 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
     [collapsedOrgs, scrollToElementCleanly],
   );
 
-  const scrollToMilestoneRef = useRef(scrollToMilestone);
-  scrollToMilestoneRef.current = scrollToMilestone;
+  const toggleMilestoneRef = useRef(toggleMilestone);
+  toggleMilestoneRef.current = toggleMilestone;
 
   const handleEngagementCardClick = useCallback(
     (e: React.MouseEvent<HTMLElement>, itemId: string, orgId: string) => {
       if (shouldIgnoreCardSurfaceClick(e)) return;
-      scrollToMilestone(itemId, orgId);
+      toggleMilestone(itemId, orgId, { scrollOnExpand: false });
     },
-    [scrollToMilestone],
+    [toggleMilestone],
   );
 
   const handleOrganizationCardClick = useCallback(
     (e: React.MouseEvent<HTMLElement>, orgId: string) => {
       if (shouldIgnoreCardSurfaceClick(e)) return;
-      scrollToOrganization(orgId);
+      toggleOrgCollapsed(orgId);
     },
-    [scrollToOrganization],
+    [],
   );
 
   useEffect(() => {
@@ -681,7 +686,10 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
         event as CustomEvent<{ id?: string; orgId?: string }>
       ).detail;
       if (detail?.id) {
-        scrollToMilestoneRef.current(detail.id, detail.orgId);
+        toggleMilestoneRef.current(detail.id, detail.orgId, {
+          scrollOnExpand: true,
+          forceExpand: true,
+        });
       }
     };
     window.addEventListener("portfolio-focus-milestone", onFocusMilestone);
@@ -700,12 +708,9 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
     idx: number,
     options: {
       isUnifiedSingleOrg: boolean;
-      alwaysExpandMobile: boolean;
     },
   ) => {
-    const isActive = item.id === activeId;
-    const isMobileExpanded =
-      options.alwaysExpandMobile || expandedCardId === item.id;
+    const isExpanded = Boolean(expandedIds[item.id]);
     const theme = getExperienceTheme(item.accentColor);
     const linkedNodes = item.skillIds
       .map((id) => TECH_NODES.find((n) => n.id === id))
@@ -717,6 +722,7 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
         id={`exp-${item.id}`}
         data-timeline-id={item.id}
         data-org-id={organization.id}
+        data-expanded={isExpanded ? "true" : "false"}
         data-unified-single={options.isUnifiedSingleOrg ? "true" : "false"}
         ref={(el) => {
           cardRefs.current[item.id] = el;
@@ -732,7 +738,7 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
         }}
         onClick={(e) => handleEngagementCardClick(e, item.id, organization.id)}
         className={`scroll-mt-36 lg:scroll-mt-24 flex-1 min-w-0 relative rounded-2xl paper-cutout ${theme.cardSurface} transition-all duration-300 cursor-pointer ${
-          isActive && !options.isUnifiedSingleOrg ? theme.activeRing : ""
+          isExpanded ? theme.activeRing : ""
         }`}
       >
         {/* Top Accent Foil Rail: signature mobile timeline strip & unified masthead bar */}
@@ -813,14 +819,37 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
               </h4>
             </div>
 
-            {!options.isUnifiedSingleOrg && (
-              <div
-                className={`self-start inline-flex items-center gap-1.5 text-xs font-mono font-bold whitespace-nowrap shrink-0 tabular-nums pt-0.5 ${theme.dateText}`}
+            <div className="flex items-center justify-between sm:justify-end gap-2.5 shrink-0">
+              {!options.isUnifiedSingleOrg && (
+                <div
+                  className={`inline-flex items-center gap-1.5 text-xs font-mono font-bold whitespace-nowrap shrink-0 tabular-nums ${theme.dateText}`}
+                >
+                  <Calendar className="w-3.5 h-3.5 shrink-0 opacity-80" />
+                  <span>{item.period}</span>
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleMilestone(item.id, organization.id, {
+                    scrollOnExpand: false,
+                  });
+                }}
+                aria-expanded={isExpanded}
+                aria-label={`${isExpanded ? "Collapse" : "Expand"} ${item.projectName} details`}
+                title={isExpanded ? "Collapse details" : "Expand details"}
+                data-exp-card-toggle={item.id}
+                className="w-8 h-8 rounded-xl skeuo-btn-ivory text-[#3F3F46] inline-flex items-center justify-center cursor-pointer shrink-0"
               >
-                <Calendar className="w-3.5 h-3.5 shrink-0 opacity-80" />
-                <span>{item.period}</span>
-              </div>
-            )}
+                <ChevronDown
+                  className={`w-4 h-4 ${theme.bulletText} transition-transform duration-200 ${
+                    isExpanded ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
+            </div>
           </div>
 
           {/* Concise Summary */}
@@ -828,138 +857,82 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
             {item.summary}
           </p>
 
-          {/* Mobile Toggle for Detailed Contributions (hidden when single-entry auto-expanded) */}
-          {!options.alwaysExpandMobile && (
-            <div className="sm:hidden">
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setExpandedCardId(isMobileExpanded ? "" : item.id);
-                }}
-                aria-expanded={isMobileExpanded}
-                className="w-full min-h-[42px] px-3.5 py-2 rounded-xl skeuo-btn-ivory text-xs font-mono font-bold text-[#18181B] flex items-center justify-between cursor-pointer"
-              >
-                <span>
-                  {isMobileExpanded
-                    ? "Hide Delivery Highlights"
-                    : "View Delivery Highlights"}
-                </span>
-                <ChevronDown
-                  className={`w-4 h-4 ${theme.bulletText} transition-transform duration-200 ${
-                    isMobileExpanded ? "rotate-180" : ""
-                  }`}
-                />
-              </button>
-            </div>
-          )}
-
-          {/* Desktop Contribution Layers (Always visible sm+) */}
-          <div className="hidden sm:grid sm:grid-cols-1 gap-3">
-            {item.keyContributions.map((contrib, cIdx) => (
-              <motion.div
-                key={cIdx}
-                whileHover={{ x: 3 }}
-                transition={{
-                  type: "spring",
-                  stiffness: 420,
-                  damping: 28,
-                }}
-                className={`p-4 rounded-xl ${theme.well} space-y-2`}
-              >
-                <h5
-                  className={`text-xs font-mono ${theme.titleText} font-bold tracking-wide`}
-                >
-                  {contrib.area}
-                </h5>
-                <ul className="space-y-1.5">
-                  {contrib.points.map((pt, pIdx) => (
-                    <li
-                      key={pIdx}
-                      className="text-xs sm:text-sm text-[#27272A] flex items-start gap-2.5 leading-relaxed font-sans"
-                    >
-                      <span
-                        aria-hidden="true"
-                        className={`${theme.bulletText} font-mono mt-0.5 shrink-0 font-bold`}
-                      >
-                        ▸
-                      </span>
-                      <span>{pt}</span>
-                    </li>
-                  ))}
-                </ul>
-              </motion.div>
-            ))}
-          </div>
-
-          {/* Mobile Contribution Layers */}
+          {/* Unified Expandable Delivery Highlights & Skills (consistent across all screen sizes) */}
           <AnimatePresence initial={false}>
-            {isMobileExpanded && (
+            {isExpanded && (
               <motion.div
-                initial={
-                  options.alwaysExpandMobile
-                    ? false
-                    : { opacity: 0, height: 0 }
-                }
+                key={`${item.id}-details`}
+                initial={{ opacity: 0, height: 0 }}
                 animate={{ opacity: 1, height: "auto" }}
                 exit={{ opacity: 0, height: 0 }}
-                transition={{ duration: 0.22 }}
-                className="sm:hidden overflow-hidden space-y-2.5"
+                transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                className="overflow-hidden"
               >
-                {item.keyContributions.map((contrib, cIdx) => (
-                  <div
-                    key={cIdx}
-                    className={`p-3.5 rounded-xl ${theme.well} space-y-1.5`}
-                  >
-                    <h5
-                      className={`text-xs font-mono ${theme.titleText} font-bold tracking-wide`}
-                    >
-                      {contrib.area}
-                    </h5>
-                    <ul className="space-y-1.5">
-                      {contrib.points.map((pt, pIdx) => (
-                        <li
-                          key={pIdx}
-                          className="text-xs text-[#27272A] flex items-start gap-2 leading-relaxed font-sans"
+                <div className="space-y-4 sm:space-y-5 pt-1">
+                  {/* Delivery Highlights */}
+                  <div className="grid grid-cols-1 gap-2.5 sm:gap-3">
+                    {item.keyContributions.map((contrib, cIdx) => (
+                      <motion.div
+                        key={cIdx}
+                        whileHover={{ x: 3 }}
+                        transition={{
+                          type: "spring",
+                          stiffness: 420,
+                          damping: 28,
+                        }}
+                        className={`p-3.5 sm:p-4 rounded-xl ${theme.well} space-y-1.5 sm:space-y-2`}
+                      >
+                        <h5
+                          className={`text-xs font-mono ${theme.titleText} font-bold tracking-wide`}
                         >
-                          <span
-                            aria-hidden="true"
-                            className={`${theme.bulletText} font-mono mt-0.5 shrink-0 font-bold`}
-                          >
-                            ▸
-                          </span>
-                          <span>{pt}</span>
-                        </li>
-                      ))}
-                    </ul>
+                          {contrib.area}
+                        </h5>
+                        <ul className="space-y-1.5">
+                          {contrib.points.map((pt, pIdx) => (
+                            <li
+                              key={pIdx}
+                              className="text-xs sm:text-sm text-[#27272A] flex items-start gap-2 sm:gap-2.5 leading-relaxed font-sans"
+                            >
+                              <span
+                                aria-hidden="true"
+                                className={`${theme.bulletText} font-mono mt-0.5 shrink-0 font-bold`}
+                              >
+                                ▸
+                              </span>
+                              <span>{pt}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </motion.div>
+                    ))}
                   </div>
-                ))}
+
+                  {/* Shared Skills Chips */}
+                  <div className="pt-4 border-t border-black/10 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-[#52525B]">
+                      <span className="font-bold text-[#18181B]">
+                        Technologies &amp; Concepts
+                      </span>
+                      <span className="hidden sm:inline">
+                        Click any skill to inspect in Skills map
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                      {linkedNodes.map((node) => (
+                        <SkillChip
+                          key={node.id}
+                          node={node}
+                          stopPropagation={true}
+                          onSelect={onSelectSkill}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                </div>
               </motion.div>
             )}
           </AnimatePresence>
-
-          {/* Shared Skills Chips */}
-          <div className="pt-4 border-t border-black/10 space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-[#52525B]">
-              <span className="font-bold text-[#18181B]">
-                Technologies &amp; Concepts
-              </span>
-              <span className="hidden sm:inline">
-                Click any skill to inspect in Skills map
-              </span>
-            </div>
-
-            <div className="flex flex-wrap gap-2">
-              {linkedNodes.map((node) => (
-                <SkillChip
-                  key={node.id}
-                  node={node}
-                  stopPropagation={true}
-                  onSelect={onSelectSkill}
-                />
-              ))}
-            </div>
-          </div>
         </div>
       </motion.article>
     );
@@ -1079,7 +1052,8 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
                 className="flex items-center gap-2 overflow-x-auto overflow-y-hidden horizontal-scroll-track no-scrollbar px-0.5"
               >
                 {visibleItems.map((item) => {
-                  const isActive = item.id === activeId;
+                  const isActive = activeId === item.id;
+                  const isExpanded = Boolean(expandedIds[item.id]);
                   const tabTheme = tabThemes[item.id] || {
                     btnClass: "skeuo-btn-cobalt",
                     dot: "bg-[#2563EB]",
@@ -1097,9 +1071,15 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
                       type="button"
                       data-mobile-exp-tab={item.id}
                       data-active={isActive ? "true" : "false"}
+                      data-expanded={isExpanded ? "true" : "false"}
+                      aria-current={isActive ? "true" : undefined}
+                      aria-expanded={isExpanded}
                       onClick={(e) => {
                         e.preventDefault();
-                        scrollToMilestone(item.id, item.organizationId);
+                        toggleMilestone(item.id, item.organizationId, {
+                          scrollOnExpand: true,
+                          fromSubNav: true,
+                        });
                       }}
                       className={`min-h-[36px] px-3 py-1.5 rounded-xl text-[11px] font-mono whitespace-nowrap shrink-0 flex items-center gap-1.5 transition-all cursor-pointer ${
                         isActive
@@ -1114,9 +1094,14 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
                       />
                       <span>{item.period.split("–")[0].trim()}</span>
                       <span className="opacity-70">·</span>
-                      <span className="max-w-[132px] truncate">
+                      <span className="max-w-[124px] truncate">
                         {item.projectName}
                       </span>
+                      <ChevronDown
+                        className={`w-3 h-3 shrink-0 opacity-75 transition-transform duration-200 ${
+                          isExpanded ? "rotate-180" : ""
+                        }`}
+                      />
                     </button>
                   );
                 })}
@@ -1140,7 +1125,6 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
               >
                 {renderEngagementCard(group.items[0], group.organization, 0, {
                   isUnifiedSingleOrg: true,
-                  alwaysExpandMobile: true,
                 })}
               </div>
             ))}
@@ -1187,7 +1171,7 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
                   >
                   {visibleOrgGroups.map((group) => {
                     const orgHasActive = group.items.some(
-                      (i) => i.id === activeId,
+                      (i) => activeId === i.id || Boolean(expandedIds[i.id]),
                     );
                     const isSingleInOrg = group.items.length === 1;
                     return (
@@ -1197,9 +1181,10 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
                           type="button"
                           onClick={() =>
                             isSingleInOrg
-                              ? scrollToMilestone(
+                              ? toggleMilestone(
                                   group.items[0].id,
                                   group.organization.id,
+                                  { scrollOnExpand: true, fromSubNav: true },
                                 )
                               : scrollToOrganization(group.organization.id)
                           }
@@ -1238,7 +1223,8 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
                           )}
 
                           {group.items.map((item) => {
-                            const isActive = item.id === activeId;
+                            const isActive = activeId === item.id;
+                            const isExpanded = Boolean(expandedIds[item.id]);
                             const tabTheme = tabThemes[item.id] || {
                               btnClass: "skeuo-btn-cobalt",
                               dot: "bg-[#2563EB]",
@@ -1263,11 +1249,20 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
                                     desktopDirItemRefs.current[item.id] = el;
                                   }}
                                   type="button"
+                                  data-desktop-exp-tab={item.id}
+                                  data-active={isActive ? "true" : "false"}
+                                  data-expanded={isExpanded ? "true" : "false"}
+                                  aria-current={isActive ? "true" : undefined}
+                                  aria-expanded={isExpanded}
                                   onClick={(e) => {
                                     e.preventDefault();
-                                    scrollToMilestone(
+                                    toggleMilestone(
                                       item.id,
                                       group.organization.id,
+                                      {
+                                        scrollOnExpand: true,
+                                        fromSubNav: true,
+                                      },
                                     );
                                   }}
                                   className={`w-full text-left p-3 rounded-xl transition-colors duration-150 cursor-pointer relative ${
@@ -1276,7 +1271,7 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
                                       : "bg-white/65 hover:bg-white/95 border border-[#C9A673]/55 hover:border-[#C9A673] text-[#52525B] hover:text-[#18181B]"
                                   }`}
                                 >
-                                  <div className="text-[11px] font-mono tabular-nums">
+                                  <div className="flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums">
                                     <span
                                       className={
                                         isActive
@@ -1286,6 +1281,13 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
                                     >
                                       {item.period}
                                     </span>
+                                    <ChevronDown
+                                      className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${
+                                        isActive
+                                          ? tabTheme.text
+                                          : "text-[#71717A]"
+                                      } ${isExpanded ? "rotate-180" : ""}`}
+                                    />
                                   </div>
                                   <div className="text-xs font-display font-bold mt-1 text-[#18181B] leading-snug">
                                     {item.projectName}
@@ -1328,7 +1330,6 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
                     >
                       {renderEngagementCard(items[0], organization, 0, {
                         isUnifiedSingleOrg: true,
-                        alwaysExpandMobile: false,
                       })}
                     </div>
                   );
@@ -1346,6 +1347,8 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
                   >
                     {/* Organization Masthead Dossier Card */}
                     <motion.div
+                      data-org-card={organization.id}
+                      data-collapsed={isCollapsed ? "true" : "false"}
                       initial={{ opacity: 0, y: 16 }}
                       whileInView={{ opacity: 1, y: 0 }}
                       viewport={{ once: true, amount: 0.2 }}
@@ -1419,11 +1422,12 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
                           <AnimatePresence initial={false}>
                             {isCollapsed && (
                               <motion.div
+                                key={`${organization.id}-collapsed-preview`}
                                 initial={{ opacity: 0, height: 0 }}
                                 animate={{ opacity: 1, height: "auto" }}
                                 exit={{ opacity: 0, height: 0 }}
                                 transition={{
-                                  duration: 0.22,
+                                  duration: 0.2,
                                   ease: [0.16, 1, 0.3, 1],
                                 }}
                                 className="overflow-hidden"
@@ -1442,9 +1446,13 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
                                         type="button"
                                         onClick={(e) => {
                                           e.stopPropagation();
-                                          scrollToMilestone(
+                                          toggleMilestone(
                                             item.id,
                                             organization.id,
+                                            {
+                                              scrollOnExpand: true,
+                                              forceExpand: true,
+                                            },
                                           );
                                         }}
                                         className="w-full text-left px-3 py-2 rounded-xl bg-white/85 hover:bg-white border border-[#E2DAD0] hover:border-[#2563EB]/50 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 cursor-pointer group"
@@ -1492,6 +1500,7 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
                     <AnimatePresence initial={false}>
                       {!isCollapsed && (
                         <motion.div
+                          key={`${organization.id}-engagements`}
                           initial={{ opacity: 0, height: 0, overflow: "hidden" }}
                           animate={{
                             opacity: 1,
@@ -1500,13 +1509,15 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
                           }}
                           exit={{ opacity: 0, height: 0, overflow: "hidden" }}
                           transition={{
-                            duration: 0.28,
+                            duration: 0.24,
                             ease: [0.16, 1, 0.3, 1],
                           }}
                         >
                           <div className="pt-4 sm:pt-7 pb-2">
                             {items.map((item, idx) => {
-                              const isActive = item.id === activeId;
+                              const isActive =
+                                activeId === item.id ||
+                                Boolean(expandedIds[item.id]);
                               const isLast = idx === items.length - 1;
                               const theme = getExperienceTheme(
                                 item.accentColor,
@@ -1615,7 +1626,6 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
                                       idx,
                                       {
                                         isUnifiedSingleOrg: false,
-                                        alwaysExpandMobile: false,
                                       },
                                     )}
                                   </div>

@@ -10,7 +10,6 @@ import {
   ExternalLink,
   X,
   CornerDownLeft,
-  ArrowUp,
   Code2,
   Award,
   ShieldCheck,
@@ -191,23 +190,13 @@ export const ShortcutPalette: React.FC<ShortcutPaletteProps> = ({
         ),
         run: () => void handleCopyEmail(),
       },
-      {
-        id: "scroll-top",
-        label: "Back to Top",
-        hint: "Scroll smoothly back to the top Hero section",
-        group: "Primary Actions",
-        shortcutKeys: ["T"],
-        icon: <ArrowUp className="w-4 h-4 text-[#2563EB]" />,
-        run: () => scrollToSection("hero"),
-      },
-
       // 2. Section Navigation
       {
         id: "nav-hero",
         label: "Go to Top / Hero Overview",
-        hint: "Executive summary, key metrics & interactive paper canvas",
+        hint: "Scroll smoothly back to top Hero summary, key metrics & paper canvas",
         group: "Sections",
-        shortcutKeys: ["1"],
+        shortcutKeys: ["1", "T"],
         icon: <Home className="w-4 h-4 text-[#2563EB]" />,
         run: () => scrollToSection("hero"),
       },

@@ -1,18 +1,27 @@
 import React, { useState } from "react";
-import { ArrowUp, Stamp, Sparkles, ShieldCheck } from "lucide-react";
+import { ArrowUp, Stamp, Sparkles } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
+import {
+  scrollToSectionById,
+  type BackToTopMode,
+} from "../utils/portfolioHelpers.ts";
 
 interface FooterProps {
+  footerRef?: React.RefObject<HTMLElement | null>;
+  topButtonMode?: BackToTopMode;
   onOpenChat?: () => void;
   onOpenShortcuts?: () => void;
 }
 
-export const Footer: React.FC<FooterProps> = () => {
+export const Footer: React.FC<FooterProps> = ({
+  footerRef,
+  topButtonMode = "footer",
+}) => {
   const [stamps, setStamps] = useState(0);
   const [justStamped, setJustStamped] = useState(false);
 
   const scrollToTop = () => {
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    scrollToSectionById("hero");
   };
 
   const handleStamp = () => {
@@ -22,7 +31,10 @@ export const Footer: React.FC<FooterProps> = () => {
   };
 
   return (
-    <footer className="relative border-t border-[#D8D0C1] bg-[#EFEAE0] paper-grain pt-0 pb-32 sm:pb-20 overflow-hidden">
+    <footer
+      ref={footerRef}
+      className="relative border-t border-[#D8D0C1] bg-[#EFEAE0] paper-grain pt-0 pb-32 sm:pb-20 overflow-hidden"
+    >
       {/* Top Air-Mail Stationery Trim */}
       <div aria-hidden="true" className="h-1.5 w-full airmail-border" />
 
@@ -82,22 +94,46 @@ export const Footer: React.FC<FooterProps> = () => {
               </AnimatePresence>
             </motion.button>
 
-            <motion.button
-              type="button"
-              whileHover={{ y: -2 }}
-              whileTap={{ scale: 0.96 }}
-              onClick={scrollToTop}
-              aria-label="Scroll back to top (Shortcut: T or Home)"
-              aria-keyshortcuts="T Home"
-              title="Back to top (T / Home)"
-              className="min-h-[40px] px-3.5 py-2 text-xs font-mono font-bold skeuo-btn-ivory rounded-xl inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <ArrowUp className="w-3.5 h-3.5 text-[#2563EB]" />
-              <span>Top</span>
-              <kbd className="hidden sm:inline-block px-1.5 py-0.5 rounded keycap-badge text-[10px] font-bold text-[#52525B]">
-                T
-              </kbd>
-            </motion.button>
+            {topButtonMode === "floating" ? (
+              <span
+                aria-hidden="true"
+                className="min-h-[40px] px-3.5 py-2 text-xs font-mono font-bold rounded-xl inline-flex items-center gap-1.5 invisible pointer-events-none select-none"
+              >
+                <ArrowUp className="w-3.5 h-3.5" />
+                <span>Top</span>
+                <kbd className="hidden sm:inline-block px-1.5 py-0.5 rounded text-[10px] font-bold">
+                  T
+                </kbd>
+              </span>
+            ) : (
+              <motion.button
+                key="footer-top-btn"
+                layoutId={
+                  topButtonMode === "footer" ? "back-to-top-button" : undefined
+                }
+                type="button"
+                whileHover={{ y: -2 }}
+                whileTap={{ scale: 0.96 }}
+                transition={{
+                  type: "spring",
+                  stiffness: 460,
+                  damping: 32,
+                  mass: 0.8,
+                }}
+                onClick={scrollToTop}
+                data-footer-top-button="true"
+                aria-label="Scroll back to top (Shortcut: T or Home)"
+                aria-keyshortcuts="T Home"
+                title="Back to top (T / Home)"
+                className="min-h-[40px] px-3.5 py-2 text-xs font-mono font-bold skeuo-btn-ivory rounded-xl inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <ArrowUp className="w-3.5 h-3.5 text-[#2563EB]" />
+                <span>Top</span>
+                <kbd className="hidden sm:inline-block px-1.5 py-0.5 rounded keycap-badge text-[10px] font-bold text-[#52525B]">
+                  T
+                </kbd>
+              </motion.button>
+            )}
           </div>
         </div>
 

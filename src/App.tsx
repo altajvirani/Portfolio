@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
-import { MotionConfig, motion, AnimatePresence } from "motion/react";
+import { MotionConfig, LayoutGroup, motion, AnimatePresence } from "motion/react";
 import { Header } from "./components/Header.tsx";
 import { Hero } from "./components/Hero.tsx";
 import { MarqueeBanner } from "./components/MarqueeBanner.tsx";
@@ -15,13 +15,15 @@ import {
 } from "./components/ShortcutPalette.tsx";
 import { Footer } from "./components/Footer.tsx";
 import { CloudflareTurnstile } from "./components/CloudflareTurnstile.tsx";
-import { Bot, Command, ShieldCheck, X } from "lucide-react";
+import { ArrowUp, Bot, Command, ShieldCheck, X } from "lucide-react";
 import { AdminPage } from "./components/AdminPage.tsx";
 import { LegalPage } from "./components/LegalPage.tsx";
 import { type DirectChannel } from "./shared/contactChannels.ts";
 import {
+  computeBackToTopMode,
   createWindowSmoothScroller,
   scrollToSectionById,
+  type BackToTopMode,
   type SmoothScrollController,
 } from "./utils/portfolioHelpers.ts";
 
@@ -75,6 +77,8 @@ export default function App() {
   const [chatQuery, setChatQuery] = useState("");
   const [selectedSkillId, setSelectedSkillId] = useState<string>("mcp");
   const [skillFilter, setSkillFilter] = useState<string>("all");
+  const footerRef = useRef<HTMLElement | null>(null);
+  const [topButtonMode, setTopButtonMode] = useState<BackToTopMode>("hidden");
 
   // Single shared Turnstile token, session verification state & channel controller
   const [turnstileToken, setTurnstileToken] = useState("");
@@ -482,8 +486,54 @@ export default function App() {
     setChannelError(null);
   }, []);
 
+  // Track scroll & footer visibility so the Top button floats above Ask AI Twin when scrolled down
+  // and hands off cleanly to the Footer's Top button once the footer enters the viewport.
+  useEffect(() => {
+    let rafId = 0;
+
+    const updateTopButtonMode = () => {
+      const footerTop = footerRef.current
+        ? footerRef.current.getBoundingClientRect().top
+        : null;
+      const next = computeBackToTopMode({
+        scrollY: window.scrollY || window.pageYOffset || 0,
+        footerTop,
+        viewportHeight: window.innerHeight,
+        topThreshold: 200,
+        footerBuffer: 16,
+      });
+      setTopButtonMode((prev) => (prev === next ? prev : next));
+    };
+
+    const scheduleResizeUpdate = () => {
+      if (rafId) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        updateTopButtonMode();
+      });
+    };
+
+    updateTopButtonMode();
+    window.addEventListener("scroll", updateTopButtonMode, { passive: true });
+    window.addEventListener("resize", updateTopButtonMode, { passive: true });
+
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined" && document.body) {
+      resizeObserver = new ResizeObserver(scheduleResizeUpdate);
+      resizeObserver.observe(document.body);
+    }
+
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", updateTopButtonMode);
+      window.removeEventListener("resize", updateTopButtonMode);
+      resizeObserver?.disconnect();
+    };
+  }, []);
+
   return (
     <MotionConfig reducedMotion="user">
+      <LayoutGroup id="portfolio-top-dock">
       <div className="min-h-screen bg-[#F7F4EE] text-[#18181B] flex flex-col font-sans selection:bg-[#2563EB]/20 selection:text-[#1E3A8A]">
         {/* Single Silent Turnstile Engine (interaction-only; verifies once per browser session) */}
         <CloudflareTurnstile
@@ -525,43 +575,77 @@ export default function App() {
         </main>
 
         <Footer
+          footerRef={footerRef}
+          topButtonMode={isChatModalOpen ? "footer" : topButtonMode}
           onOpenChat={() => setIsChatModalOpen(true)}
           onOpenShortcuts={() => setIsShortcutOpen(true)}
         />
 
         {/* Fixed Floating Dock: hidden while AI Twin side panel / modal is open */}
         {!isChatModalOpen && (
-          <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-40 flex items-center gap-2 pointer-events-none">
-            <motion.button
-              type="button"
-              whileHover={{ y: -2, scale: 1.04 }}
-              whileTap={{ y: 1, scale: 0.95 }}
-              transition={{ type: "spring", stiffness: 420, damping: 24 }}
-              onClick={() => setIsShortcutOpen(true)}
-              aria-label="Open Quick Shortcuts"
-              title="Quick Shortcuts (⌘K / ?)"
-              className="pointer-events-auto h-11 px-3.5 rounded-full paper-cutout-sm skeuo-btn-ivory cursor-pointer flex items-center gap-1.5 text-xs font-mono font-bold text-[#18181B]"
-            >
-              <Command className="w-3.5 h-3.5 text-[#2563EB]" />
-              <span className="hidden sm:inline">K</span>
-            </motion.button>
+          <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-40 flex flex-col items-end gap-2 pointer-events-none">
+            {topButtonMode === "floating" && (
+              <motion.button
+                key="floating-top-btn"
+                layoutId="back-to-top-button"
+                type="button"
+                initial={{ opacity: 0, y: 8, scale: 0.94 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                whileHover={{ y: -2, scale: 1.03 }}
+                whileTap={{ y: 1, scale: 0.95 }}
+                transition={{
+                  type: "spring",
+                  stiffness: 460,
+                  damping: 32,
+                  mass: 0.8,
+                }}
+                onClick={() => scrollToSectionById("hero")}
+                data-floating-top-button="true"
+                aria-label="Scroll back to top (Shortcut: T or Home)"
+                aria-keyshortcuts="T Home"
+                title="Back to top (T / Home)"
+                className="pointer-events-auto h-10 px-3.5 rounded-full paper-cutout-sm skeuo-btn-ivory cursor-pointer inline-flex items-center gap-1.5 text-xs font-mono font-bold text-[#18181B]"
+              >
+                <ArrowUp className="w-3.5 h-3.5 text-[#2563EB]" />
+                <span>Top</span>
+                <kbd className="hidden sm:inline-block px-1.5 py-0.5 rounded keycap-badge text-[10px] font-bold text-[#52525B]">
+                  T
+                </kbd>
+              </motion.button>
+            )}
 
-            <motion.button
-              type="button"
-              whileHover={{ y: -3, scale: 1.04 }}
-              whileTap={{ y: 1, scale: 0.96 }}
-              transition={{ type: "spring", stiffness: 420, damping: 24 }}
-              onClick={() => setIsChatModalOpen(true)}
-              className="pointer-events-auto h-11 px-[0.6rem] rounded-full paper-cutout-sm skeuo-btn-cobalt cursor-pointer flex items-center gap-2.5"
-              aria-label="Open AI Twin Chatbot"
-            >
-              <span className="p-1.5 rounded-full bg-gradient-to-br from-[#FB923C] to-[#EA580C] shadow-xs flex items-center justify-center">
-                <Bot className="w-3.5 h-3.5 text-white" />
-              </span>
-              <span className="text-xs font-bold font-mono tracking-tight text-white whitespace-nowrap">
-                Ask AI Twin
-              </span>
-            </motion.button>
+            <div className="flex items-center gap-2">
+              <motion.button
+                type="button"
+                whileHover={{ y: -2, scale: 1.04 }}
+                whileTap={{ y: 1, scale: 0.95 }}
+                transition={{ type: "spring", stiffness: 420, damping: 24 }}
+                onClick={() => setIsShortcutOpen(true)}
+                aria-label="Open Quick Shortcuts"
+                title="Quick Shortcuts (⌘K / ?)"
+                className="pointer-events-auto h-11 px-3.5 rounded-full paper-cutout-sm skeuo-btn-ivory cursor-pointer flex items-center gap-1.5 text-xs font-mono font-bold text-[#18181B]"
+              >
+                <Command className="w-3.5 h-3.5 text-[#2563EB]" />
+                <span className="hidden sm:inline">K</span>
+              </motion.button>
+
+              <motion.button
+                type="button"
+                whileHover={{ y: -3, scale: 1.04 }}
+                whileTap={{ y: 1, scale: 0.96 }}
+                transition={{ type: "spring", stiffness: 420, damping: 24 }}
+                onClick={() => setIsChatModalOpen(true)}
+                className="pointer-events-auto h-11 px-[0.6rem] rounded-full paper-cutout-sm skeuo-btn-cobalt cursor-pointer flex items-center gap-2.5"
+                aria-label="Open AI Twin Chatbot"
+              >
+                <span className="p-1.5 rounded-full bg-gradient-to-br from-[#FB923C] to-[#EA580C] shadow-xs flex items-center justify-center">
+                  <Bot className="w-3.5 h-3.5 text-white" />
+                </span>
+                <span className="text-xs font-bold font-mono tracking-tight text-white whitespace-nowrap">
+                  Ask AI Twin
+                </span>
+              </motion.button>
+            </div>
           </div>
         )}
 
@@ -663,6 +747,7 @@ export default function App() {
           )}
         </AnimatePresence>
       </div>
+      </LayoutGroup>
     </MotionConfig>
   );
 }

@@ -243,7 +243,10 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
         {/* 2-Column Contact Layout */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-stretch">
           {/* Left Column: Textured Direct Info & Brand-Tinted Social Keycaps */}
-          <div className="lg:col-span-5 p-5 sm:p-8 rounded-2xl paper-cutout paper-grid-cobalt border-[#BFDBFE] space-y-6 flex flex-col justify-between">
+          <div
+            data-contact-direct-channels="true"
+            className="lg:col-span-5 p-5 sm:p-8 rounded-2xl paper-cutout paper-grid-cobalt border-[#BFDBFE] space-y-6 flex flex-col justify-between"
+          >
             <div className="space-y-5">
               <div>
                 <h3 className="text-lg font-bold font-display text-[#18181B] mb-1.5">
@@ -604,7 +607,10 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
           </div>
 
           {/* Right Column: Air-Mail Stationery Tactile Contact Form */}
-          <div className="lg:col-span-7 min-w-0 p-4 sm:p-8 pt-7 rounded-2xl paper-cutout bg-[#FFFDF9] flex flex-col relative overflow-hidden">
+          <div
+            data-contact-composer-card="true"
+            className="lg:col-span-7 min-w-0 p-4 sm:p-8 pt-7 rounded-2xl paper-cutout bg-[#FFFDF9] flex flex-col relative overflow-hidden"
+          >
             {/* Air-Mail Striped Top Envelope Trim */}
             <div
               aria-hidden="true"
@@ -707,11 +713,24 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
               </span>
             </div>
 
-            {activeMode === "whatsapp" ? (
-              <form
-                onSubmit={handleWhatsAppSubmit}
-                className="space-y-4 h-full flex flex-col pt-1"
+            {/* Stacked CSS Grid Panels lock container & section height seamlessly across Email Inquiry and WhatsApp Message */}
+            <div className="grid grid-cols-1 flex-1">
+              {/* WhatsApp Message Panel */}
+              <div
+                role="tabpanel"
+                aria-labelledby="contact-tab-whatsapp"
+                aria-hidden={activeMode !== "whatsapp"}
+                inert={activeMode !== "whatsapp" ? true : undefined}
+                className={`col-start-1 row-start-1 flex flex-col ${
+                  activeMode === "whatsapp"
+                    ? "visible"
+                    : "invisible pointer-events-none select-none"
+                }`}
               >
+                <form
+                  onSubmit={handleWhatsAppSubmit}
+                  className="space-y-4 flex-1 flex flex-col pt-1"
+                >
                 {(errorMsg || channelError) && (
                   <div
                     role="alert"
@@ -783,7 +802,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
                   />
                 </div>
 
-                <div className="space-y-1.5 grow flex flex-col">
+                <div className="space-y-1.5 flex-1 flex flex-col">
                   <div className="flex items-center justify-between gap-2">
                     <label
                       htmlFor="whatsapp-message"
@@ -812,7 +831,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
                       });
                     }}
                     placeholder="Write your custom message for Altaj on WhatsApp, or ask the AI Twin to prepare one for you..."
-                    className="w-full grow min-h-[120px] px-3.5 py-2.5 rounded-xl bg-[#FBF8F1] border border-[#D8D0C1] shadow-[inset_0_2px_4px_rgba(24,24,27,0.06)] focus:bg-white focus:border-[#059669] focus:ring-2 focus:ring-[#059669]/20 focus:outline-none text-xs font-mono text-[#18181B] placeholder-[#71717A] resize-none transition-colors"
+                    className="w-full flex-1 min-h-[120px] px-3.5 py-2.5 rounded-xl bg-[#FBF8F1] border border-[#D8D0C1] shadow-[inset_0_2px_4px_rgba(24,24,27,0.06)] focus:bg-white focus:border-[#059669] focus:ring-2 focus:ring-[#059669]/20 focus:outline-none text-xs font-mono text-[#18181B] placeholder-[#71717A] resize-none transition-colors"
                   />
                 </div>
 
@@ -892,91 +911,115 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
                     <span>Clear</span>
                   </motion.button>
                 </div>
-              </form>
-            ) : submissionResult ? (
-              <div className="my-auto py-8 text-center space-y-4">
-                <div className="w-12 h-12 rounded-full bg-[#DCFCE7] border border-[#86EFAC] flex items-center justify-center mx-auto text-[#16A34A] shadow-xs">
-                  <CheckCircle2 className="w-6 h-6" />
-                </div>
-                <h3 className="text-xl font-bold font-display text-[#18181B]">
-                  Opening in {getEmailClientLabel(submissionResult.channel)}
-                </h3>
-                <p className="text-xs sm:text-sm text-[#52525B] max-w-md mx-auto leading-relaxed">
-                  {submissionResult.message}
-                </p>
-
-                <div className="flex flex-wrap items-center justify-center gap-2.5 pt-3">
-                  <a
-                    href={submissionResult.gmailUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="min-h-[40px] px-3.5 py-2 rounded-xl skeuo-btn-slate text-xs font-mono font-bold inline-flex items-center gap-1.5"
-                  >
-                    <span>Open in Gmail</span>
-                    <ExternalLink className="w-3 h-3" />
-                  </a>
-                  <a
-                    href={submissionResult.mailtoUrl}
-                    className="min-h-[40px] px-3.5 py-2 rounded-xl skeuo-btn-ivory text-xs font-mono font-semibold inline-flex items-center gap-1.5"
-                  >
-                    <Mail className="w-3.5 h-3.5 text-[#475569]" />
-                    <span>Default Mail App</span>
-                  </a>
-                  <a
-                    href={submissionResult.outlookUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="min-h-[40px] px-3.5 py-2 rounded-xl skeuo-btn-ivory text-xs font-mono font-semibold inline-flex items-center gap-1.5"
-                  >
-                    <span>Outlook Web</span>
-                    <ExternalLink className="w-3 h-3" />
-                  </a>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      handleCopyDraft(submissionResult.formattedText)
-                    }
-                    className="min-h-[40px] px-3.5 py-2 rounded-xl skeuo-btn-ivory text-xs font-mono font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                  >
-                    {copiedDraft ? (
-                      <>
-                        <Check className="w-3.5 h-3.5 text-[#16A34A]" />
-                        <span className="text-[#16A34A] font-bold">
-                          Copied!
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3.5 h-3.5 text-[#52525B]" />
-                        <span>Copy Draft</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-
-                <div className="pt-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSubmissionResult(null);
-                      setFormData({
-                        name: "",
-                        email: "",
-                        subject: "",
-                        message: "",
-                      });
-                    }}
-                    className="mt-2 min-h-[40px] px-4 py-2 text-xs font-mono font-semibold skeuo-btn-ivory rounded-xl cursor-pointer"
-                  >
-                    Write another message
-                  </button>
-                </div>
+                </form>
               </div>
-            ) : (
-              <form
-                onSubmit={handleSubmit}
-                className="space-y-4 h-full flex flex-col pt-1"
+
+              {/* Email Submission Confirmation Overlay */}
+              {activeMode === "email" && submissionResult && (
+                <div
+                  role="tabpanel"
+                  aria-labelledby="contact-tab-email"
+                  className="col-start-1 row-start-1 my-auto py-8 text-center space-y-4"
+                >
+                  <div className="w-12 h-12 rounded-full bg-[#DCFCE7] border border-[#86EFAC] flex items-center justify-center mx-auto text-[#16A34A] shadow-xs">
+                    <CheckCircle2 className="w-6 h-6" />
+                  </div>
+                  <h3 className="text-xl font-bold font-display text-[#18181B]">
+                    Opening in {getEmailClientLabel(submissionResult.channel)}
+                  </h3>
+                  <p className="text-xs sm:text-sm text-[#52525B] max-w-md mx-auto leading-relaxed">
+                    {submissionResult.message}
+                  </p>
+
+                  <div className="flex flex-wrap items-center justify-center gap-2.5 pt-3">
+                    <a
+                      href={submissionResult.gmailUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="min-h-[40px] px-3.5 py-2 rounded-xl skeuo-btn-slate text-xs font-mono font-bold inline-flex items-center gap-1.5"
+                    >
+                      <span>Open in Gmail</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                    <a
+                      href={submissionResult.mailtoUrl}
+                      className="min-h-[40px] px-3.5 py-2 rounded-xl skeuo-btn-ivory text-xs font-mono font-semibold inline-flex items-center gap-1.5"
+                    >
+                      <Mail className="w-3.5 h-3.5 text-[#475569]" />
+                      <span>Default Mail App</span>
+                    </a>
+                    <a
+                      href={submissionResult.outlookUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="min-h-[40px] px-3.5 py-2 rounded-xl skeuo-btn-ivory text-xs font-mono font-semibold inline-flex items-center gap-1.5"
+                    >
+                      <span>Outlook Web</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleCopyDraft(submissionResult.formattedText)
+                      }
+                      className="min-h-[40px] px-3.5 py-2 rounded-xl skeuo-btn-ivory text-xs font-mono font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      {copiedDraft ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 text-[#16A34A]" />
+                          <span className="text-[#16A34A] font-bold">
+                            Copied!
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5 text-[#52525B]" />
+                          <span>Copy Draft</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  <div className="pt-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSubmissionResult(null);
+                        setFormData({
+                          name: "",
+                          email: "",
+                          subject: "",
+                          message: "",
+                        });
+                      }}
+                      className="mt-2 min-h-[40px] px-4 py-2 text-xs font-mono font-semibold skeuo-btn-ivory rounded-xl cursor-pointer"
+                    >
+                      Write another message
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Email Inquiry Panel (always contributes to grid sizing so containers never shrink/grow) */}
+              <div
+                role="tabpanel"
+                aria-labelledby="contact-tab-email"
+                aria-hidden={activeMode !== "email" || submissionResult !== null}
+                inert={
+                  activeMode !== "email" || submissionResult !== null
+                    ? true
+                    : undefined
+                }
+                className={`col-start-1 row-start-1 flex flex-col ${
+                  activeMode === "email" && !submissionResult
+                    ? "visible"
+                    : "invisible pointer-events-none select-none"
+                }`}
               >
+                <form
+                  onSubmit={handleSubmit}
+                  className="space-y-4 flex-1 flex flex-col pt-1"
+                >
                 {errorMsg && (
                   <div
                     role="alert"
@@ -1075,7 +1118,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
                   />
                 </div>
 
-                <div className="space-y-1.5 grow flex flex-col">
+                <div className="space-y-1.5 flex-1 flex flex-col">
                   <label
                     htmlFor="contact-message"
                     className="text-[11px] font-mono text-[#3F3F46] font-bold block"
@@ -1091,7 +1134,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
                       setFormData({ ...formData, message: e.target.value })
                     }
                     placeholder="Write your note or question here..."
-                    className="w-full grow min-h-[120px] px-3.5 py-2.5 rounded-xl bg-[#FBF8F1] border border-[#D8D0C1] shadow-[inset_0_2px_4px_rgba(24,24,27,0.06)] focus:bg-white focus:border-[#475569] focus:ring-2 focus:ring-[#475569]/20 focus:outline-none text-xs font-mono text-[#18181B] placeholder-[#71717A] resize-none transition-colors"
+                    className="w-full flex-1 min-h-[120px] px-3.5 py-2.5 rounded-xl bg-[#FBF8F1] border border-[#D8D0C1] shadow-[inset_0_2px_4px_rgba(24,24,27,0.06)] focus:bg-white focus:border-[#475569] focus:ring-2 focus:ring-[#475569]/20 focus:outline-none text-xs font-mono text-[#18181B] placeholder-[#71717A] resize-none transition-colors"
                   />
                 </div>
 
@@ -1183,8 +1226,9 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
                     <span>Clear</span>
                   </motion.button>
                 </div>
-              </form>
-            )}
+                </form>
+              </div>
+            </div>
           </div>
         </div>
       </div>
