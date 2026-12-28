@@ -139,6 +139,8 @@
 
 ## CERTIFICATIONS
 
+- [**Microsoft Certified: Agentic AI Business Solutions Architect Expert (AB-100)**](https://learn.microsoft.com/api/credentials/share/en-us/AltajVirani/7D10DC82BCA29275?sharingId=48999C5125E08B64)
+- [**Microsoft Certified: Azure AI Apps and Agents Developer Associate (AI-103)**](https://learn.microsoft.com/api/credentials/share/en-in/AltajVirani/4AADEB1F604F024?sharingId=48999C5125E08B64)
 - [**Microsoft Certified: Azure AI Fundamentals (AI-900)**](https://learn.microsoft.com/api/credentials/share/en-in/altajvirani/C0872E8742B2D90?sharingId=48999C5125E08B64)
 - [**Azure Functions Masterclass - Udemy**](https://ude.my/UC-ed09d39d-725e-474e-8f85-4b0a3b33615c/)
 - [**Azure AI Studio (AI Foundry) - Udemy**](https://ude.my/UC-e65a23d5-0f7f-4f02-816e-aaf2e53c4401)

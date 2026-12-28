@@ -230,7 +230,7 @@ export const ShortcutPalette: React.FC<ShortcutPaletteProps> = ({
       {
         id: "nav-honors",
         label: "Go to Honors & Education",
-        hint: "Spot awards, recognitions, Microsoft Azure AI-900 & degrees",
+        hint: "Spot awards, recognitions, Microsoft Azure AB-100 / AI-103 / AI-900 & degrees",
         group: "Sections",
         shortcutKeys: ["5"],
         icon: <Award className="w-4 h-4 text-[#D97706]" />,
@@ -332,12 +332,44 @@ export const ShortcutPalette: React.FC<ShortcutPaletteProps> = ({
         run: () => jumpToMilestone("ltm-software-engineer-network-ai", "ltm"),
       },
       {
+        id: "eng-cred-azure-ab-100",
+        label: "Microsoft Certified: Agentic AI Architect Expert (AB-100)",
+        hint: "Official Expert credential record on Microsoft Learn",
+        group: "Engineering Deep Dives",
+        shortcutKeys: ["B"],
+        icon: <Award className="w-4 h-4 text-[#D97706]" />,
+        run: () => {
+          onClose();
+          window.open(
+            "https://learn.microsoft.com/api/credentials/share/en-us/AltajVirani/7D10DC82BCA29275?sharingId=48999C5125E08B64",
+            "_blank",
+            "noopener,noreferrer",
+          );
+        },
+      },
+      {
+        id: "eng-cred-azure-ai-103",
+        label: "Microsoft Certified: Azure AI Apps & Agents (AI-103)",
+        hint: "Official Associate credential record on Microsoft Learn",
+        group: "Engineering Deep Dives",
+        shortcutKeys: ["M"],
+        icon: <Award className="w-4 h-4 text-[#7C3AED]" />,
+        run: () => {
+          onClose();
+          window.open(
+            "https://learn.microsoft.com/api/credentials/share/en-in/AltajVirani/4AADEB1F604F024?sharingId=48999C5125E08B64",
+            "_blank",
+            "noopener,noreferrer",
+          );
+        },
+      },
+      {
         id: "eng-cred-azure",
         label: "Microsoft Certified: Azure AI Fundamentals (AI-900)",
         hint: "Official verified credential record on Microsoft Learn",
         group: "Engineering Deep Dives",
-        shortcutKeys: ["M"],
-        icon: <Award className="w-4 h-4 text-[#7C3AED]" />,
+        shortcutKeys: ["F"],
+        icon: <Award className="w-4 h-4 text-[#2563EB]" />,
         run: () => {
           onClose();
           window.open(

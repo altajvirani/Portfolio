@@ -16,7 +16,7 @@ import {
 import { motion, AnimatePresence } from "motion/react";
 import { ChatMessage } from "../types.ts";
 import { MarkdownRenderer } from "./MarkdownRenderer.tsx";
-import { TactileSpinner, SkeuoSkeleton } from "./TactileUI.tsx";
+import { TactileSpinner, SkeuoSkeleton, HorizontalScrollFadeBar } from "./TactileUI.tsx";
 import { ChatActionTray } from "./ChatActionTray.tsx";
 import {
   type ActionDraftPatch,
@@ -1185,7 +1185,12 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
       </div>
 
       {/* Suggested Prompt Keycaps */}
-      <div className="shrink-0 px-3.5 sm:px-4 py-2.5 bg-[#EFE9DC] border-b border-[#DCD5C9] overflow-x-auto overflow-y-hidden horizontal-scroll-track flex items-center gap-2 no-scrollbar">
+      <HorizontalScrollFadeBar
+        blurRgb="239, 233, 220"
+        wrapperClassName="shrink-0 bg-[#EFE9DC] border-b border-[#DCD5C9]"
+        dataAttr="chat-prompts"
+        scrollClassName="px-3.5 sm:px-4 py-2.5 overflow-x-auto overflow-y-hidden horizontal-scroll-track flex items-center gap-2 no-scrollbar pr-8"
+      >
         <span className="text-[11px] font-mono text-[#EA580C] whitespace-nowrap shrink-0 flex items-center gap-1 font-bold">
           <Sparkles className="w-3 h-3" />
           Prompts:
@@ -1201,7 +1206,7 @@ export const AgentChatbot: React.FC<AgentChatbotProps> = ({
             {q}
           </button>
         ))}
-      </div>
+      </HorizontalScrollFadeBar>
 
       {/* Message List */}
       <div className="relative flex-1 min-h-0 flex flex-col">

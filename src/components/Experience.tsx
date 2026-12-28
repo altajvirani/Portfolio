@@ -7,6 +7,7 @@ import { WorkProject } from "../types.ts";
 import { HoverPopup } from "./HoverPopup.tsx";
 import { SkillChip } from "./SkillChip.tsx";
 import { InteractiveEmphasis, MagneticTitle } from "./InteractiveText.tsx";
+import { ScrollFadeBox, HorizontalScrollFadeBar } from "./TactileUI.tsx";
 import {
   cancelPageSmoothScroll,
   computeActiveExperienceId,
@@ -305,10 +306,6 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
     showLeft: false,
     showRight: false,
   });
-  const [desktopDirFades, setDesktopDirFades] = useState({
-    showTop: false,
-    showBottom: false,
-  });
 
   // Segregate work experience by organization in chronological encounter order
   const allOrgGroups = useMemo(
@@ -435,35 +432,6 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
       window.removeEventListener("resize", updateMobileTrackFades);
     };
   }, [visibleItems, updateMobileTrackFades]);
-
-  const updateDesktopDirFades = useCallback(() => {
-    const el = desktopDirContainerRef.current;
-    if (!el) return;
-    const next = computeScrollEdgeFades(
-      el.scrollTop,
-      el.clientHeight,
-      el.scrollHeight,
-    );
-    setDesktopDirFades((prev) =>
-      prev.showTop === next.showLeft && prev.showBottom === next.showRight
-        ? prev
-        : { showTop: next.showLeft, showBottom: next.showRight },
-    );
-  }, []);
-
-  useEffect(() => {
-    const el = desktopDirContainerRef.current;
-    if (!el) return;
-    updateDesktopDirFades();
-    el.addEventListener("scroll", updateDesktopDirFades, { passive: true });
-    window.addEventListener("resize", updateDesktopDirFades, { passive: true });
-    const rafId = requestAnimationFrame(updateDesktopDirFades);
-    return () => {
-      cancelAnimationFrame(rafId);
-      el.removeEventListener("scroll", updateDesktopDirFades);
-      window.removeEventListener("resize", updateDesktopDirFades);
-    };
-  }, [visibleItems, updateDesktopDirFades]);
 
   // Keep active desktop directory item scrolled into view inside the directory box only (never scrolls window)
   useEffect(() => {
@@ -968,10 +936,13 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
 
         {/* Multi-Organization Segmented Filter (auto-surfaces when 2+ organizations exist) */}
         {allOrgGroups.length > 1 && (
-          <div
+          <HorizontalScrollFadeBar
+            blurRgb="247, 244, 238"
+            wrapperClassName="-mx-4 sm:mx-0"
             role="group"
-            aria-label="Filter experience by organization"
-            className="flex items-center gap-2 overflow-x-auto pb-1 -mx-4 px-4 sm:mx-0 sm:px-0 sm:flex-wrap no-scrollbar"
+            ariaLabel="Filter experience by organization"
+            dataAttr="org-filter"
+            scrollClassName="flex items-center gap-2 overflow-x-auto horizontal-scroll-track pb-1 px-4 sm:px-0 sm:flex-wrap no-scrollbar"
           >
             <button
               type="button"
@@ -1004,7 +975,7 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
                 </button>
               );
             })}
-          </div>
+          </HorizontalScrollFadeBar>
         )}
 
         {/* Mobile Sticky Transit Bar (hidden when only 1 total entry exists) */}
@@ -1141,34 +1112,13 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
                   </span>
                 </div>
 
-                <div className="relative">
-                  <div
-                    aria-hidden="true"
-                    style={
-                      {
-                        "--scroll-blur-rgb": "238, 224, 200",
-                      } as React.CSSProperties
-                    }
-                    className={`pointer-events-none absolute top-0 left-0 right-0 h-7 scroll-blur-top z-20 transition-opacity duration-200 ${
-                      desktopDirFades.showTop ? "opacity-100" : "opacity-0"
-                    }`}
-                  />
-                  <div
-                    aria-hidden="true"
-                    style={
-                      {
-                        "--scroll-blur-rgb": "238, 224, 200",
-                      } as React.CSSProperties
-                    }
-                    className={`pointer-events-none absolute bottom-0 left-0 right-0 h-8 scroll-blur-bottom z-20 transition-opacity duration-200 ${
-                      desktopDirFades.showBottom ? "opacity-100" : "opacity-0"
-                    }`}
-                  />
-                  <div
-                    ref={desktopDirContainerRef}
-                    data-exp-directory-scroll="true"
-                    className="space-y-5 max-h-[calc(100vh-13rem)] overflow-y-auto no-scrollbar pr-0.5"
-                  >
+                <ScrollFadeBox
+                  blurRgb="238, 224, 200"
+                  dataAttr="exp-directory"
+                  scrollRef={desktopDirContainerRef}
+                  scrollClassName="max-h-[calc(100vh-13rem)] overflow-y-auto overscroll-contain no-scrollbar bg-transparent -mx-2 px-2 pt-1 pb-6"
+                  contentClassName="space-y-5"
+                >
                   {visibleOrgGroups.map((group) => {
                     const orgHasActive = group.items.some(
                       (i) => activeId === i.id || Boolean(expandedIds[i.id]),
@@ -1303,8 +1253,7 @@ export const Experience: React.FC<ExperienceProps> = ({ onSelectSkill }) => {
                       </div>
                     );
                   })}
-                  </div>
-                </div>
+                </ScrollFadeBox>
               </div>
             </aside>
 

@@ -32,6 +32,7 @@ import {
 } from "../utils/portfolioHelpers.ts";
 import { HoverPopup } from "./HoverPopup.tsx";
 import { InteractiveEmphasis, MagneticTitle } from "./InteractiveText.tsx";
+import { ScrollFadeBox } from "./TactileUI.tsx";
 
 interface SkillsSectionProps {
   selectedNodeId: string;
@@ -647,13 +648,21 @@ export const SkillsSection: React.FC<SkillsSectionProps> = ({
 
             {/* Linked Dependencies */}
             <div className="pt-3 space-y-2 border-t border-[#E5DFD5]">
-              <span className="text-[11px] font-mono uppercase tracking-wider text-[#B45309] flex items-center gap-1.5 font-bold">
-                <Link2 className="w-3.5 h-3.5" />
-                <span>Linked Technologies</span>
-              </span>
-              <div
-                data-skill-links-scroll="true"
-                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-1.5 max-h-[240px] overflow-y-auto no-scrollbar pr-0.5"
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-mono uppercase tracking-wider text-[#B45309] flex items-center gap-1.5 font-bold">
+                  <Link2 className="w-3.5 h-3.5" />
+                  <span>Linked Technologies</span>
+                </span>
+                <span className="text-[10px] font-mono font-bold text-[#92400E] bg-white/80 border border-[#FCD34D] px-1.5 py-0.5 rounded-md tabular-nums">
+                  {selectedNode.connections.length}
+                </span>
+              </div>
+              <ScrollFadeBox
+                blurRgb="255, 251, 240"
+                dataAttr="skill-links"
+                resetKey={selectedNode.id}
+                scrollClassName="max-h-[224px] overflow-y-auto overscroll-contain no-scrollbar bg-transparent -mx-2 px-2 pt-1 pb-6"
+                contentClassName="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-1.5"
               >
                 {selectedNode.connections.map((connId) => {
                   const connNode = TECH_NODES.find((n) => n.id === connId);
@@ -675,7 +684,7 @@ export const SkillsSection: React.FC<SkillsSectionProps> = ({
                     </motion.button>
                   );
                 })}
-              </div>
+              </ScrollFadeBox>
             </div>
           </aside>
         </div>

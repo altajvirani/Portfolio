@@ -22,15 +22,13 @@ import {
 } from "../data/portfolioData.ts";
 import { HoverPopup } from "./HoverPopup.tsx";
 import { InteractiveEmphasis, MagneticTitle } from "./InteractiveText.tsx";
-import { MobileDeckPagination } from "./TactileUI.tsx";
+import { MobileDeckPagination, ScrollFadeBox } from "./TactileUI.tsx";
 import {
   getRandomEduColorThemes,
   EDU_COLOR_THEMES,
 } from "../utils/portfolioHelpers.ts";
 
 const INITIAL_DESKTOP_AWARDS = 6;
-const INITIAL_EDUCATION_ITEMS = 4;
-const INITIAL_CERTIFICATION_ITEMS = 5;
 
 export const AwardsEducation: React.FC = () => {
   const [expandedEduKey, setExpandedEduKey] = useState<string | null>(
@@ -40,8 +38,6 @@ export const AwardsEducation: React.FC = () => {
     "academic" | "certifications"
   >("academic");
   const [showAllAwards, setShowAllAwards] = useState(false);
-  const [showAllEducation, setShowAllEducation] = useState(false);
-  const [showAllCertifications, setShowAllCertifications] = useState(false);
   const [mobileAwardIdx, setMobileAwardIdx] = useState(0);
   const awardsDeckRef = useRef<HTMLDivElement>(null);
 
@@ -56,19 +52,6 @@ export const AwardsEducation: React.FC = () => {
     showAllAwards || !hasMoreAwards
       ? AWARDS_DATA
       : AWARDS_DATA.slice(0, INITIAL_DESKTOP_AWARDS);
-
-  const hasMoreEducation = EDUCATION_ITEMS.length > INITIAL_EDUCATION_ITEMS;
-  const visibleEducation =
-    showAllEducation || !hasMoreEducation
-      ? EDUCATION_ITEMS
-      : EDUCATION_ITEMS.slice(0, INITIAL_EDUCATION_ITEMS);
-
-  const hasMoreCertifications =
-    CERTIFICATION_ITEMS.length > INITIAL_CERTIFICATION_ITEMS;
-  const visibleCertifications =
-    showAllCertifications || !hasMoreCertifications
-      ? CERTIFICATION_ITEMS
-      : CERTIFICATION_ITEMS.slice(0, INITIAL_CERTIFICATION_ITEMS);
 
   const handleAwardsDeckScroll = () => {
     const deck = awardsDeckRef.current;
@@ -201,7 +184,12 @@ export const AwardsEducation: React.FC = () => {
   };
 
   const academicColumn = (
-    <div className="flex flex-col justify-between gap-3.5">
+    <ScrollFadeBox
+      blurRgb="250, 247, 240"
+      dataAttr="academic"
+      scrollClassName="max-h-[430px] lg:max-h-none lg:h-[490px] overflow-y-auto overscroll-contain no-scrollbar bg-transparent -mx-2.5 px-2.5 pt-1.5 pb-6"
+      contentClassName="flex flex-col gap-3.5"
+    >
       {/* Interactive Batch Topper Distinction (Kraft Card Stock) */}
       <motion.div
         initial={{ opacity: 0, y: 14 }}
@@ -310,7 +298,7 @@ export const AwardsEducation: React.FC = () => {
       </motion.div>
 
       {/* Interactive Academic Degree Cards */}
-      {visibleEducation.map((item, idx) => {
+      {EDUCATION_ITEMS.map((item, idx) => {
         const rowKey = `edu-${idx}`;
         const isOpen = expandedEduKey === rowKey;
         const progressRatio = (item.percentageValue ?? 85) / 100;
@@ -443,37 +431,19 @@ export const AwardsEducation: React.FC = () => {
           </motion.div>
         );
       })}
-      {hasMoreEducation && (
-        <div className="flex justify-center w-full pt-2">
-          <button
-            type="button"
-            onClick={() => setShowAllEducation((prev) => !prev)}
-            aria-expanded={showAllEducation}
-            className="min-h-[40px] px-4 py-2 rounded-xl skeuo-btn-ivory text-xs font-mono font-bold text-[#18181B] inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <span>
-              {showAllEducation
-                ? "Show Fewer Credentials"
-                : "Show More Credentials"}
-            </span>
-            <ChevronDown
-              className={`w-3.5 h-3.5 text-[#2563EB] transition-transform duration-200 ${
-                showAllEducation ? "rotate-180" : ""
-              }`}
-            />
-          </button>
-        </div>
-      )}
-    </div>
+    </ScrollFadeBox>
   );
 
   const certificationsColumn = (
-    <div className="p-5 sm:p-6 rounded-2xl paper-cutout paper-grid-violet border-[#DDD6FE] flex flex-col justify-between gap-5 h-full">
-      <div className="flex items-center justify-between border-b border-[#DDD6FE] pb-3">
+    <div className="p-5 sm:p-6 lg:h-[490px] rounded-2xl paper-cutout paper-grid-violet border-[#DDD6FE] flex flex-col gap-4">
+      <div className="flex items-center justify-between border-b border-[#DDD6FE] pb-3 shrink-0">
         <div className="flex items-center gap-2">
           <ShieldCheck className="w-4 h-4 text-[#6D28D9]" />
           <span className="text-xs font-mono uppercase tracking-wider text-[#4C1D95] font-bold">
             Certifications
+          </span>
+          <span className="px-1.5 py-0.5 rounded-md bg-white/80 border border-[#DDD6FE] text-[10px] font-mono font-bold text-[#6D28D9] tabular-nums">
+            {CERTIFICATION_ITEMS.length}
           </span>
         </div>
         <span className="px-2.5 py-0.5 rounded-full bg-[#DCFCE7] border border-[#86EFAC] text-[11px] font-mono text-[#166534] font-bold shadow-xs">
@@ -481,72 +451,56 @@ export const AwardsEducation: React.FC = () => {
         </span>
       </div>
 
-      <div className="space-y-3 grow flex flex-col justify-start">
-        {visibleCertifications.map((cert, idx) => (
-          <HoverPopup
-            key={idx}
-            align="center"
-            className="w-full"
-            content={
-              <div className="space-y-1 text-xs font-mono">
-                <div className="font-bold text-[#2563EB]">
-                  {cert.issuer} Credential
+      <ScrollFadeBox
+        blurRgb="245, 243, 255"
+        dataAttr="certifications"
+        wrapperClassName="flex-1 min-h-0 flex flex-col"
+        scrollClassName="flex-1 min-h-0 max-h-[385px] sm:max-h-[395px] lg:max-h-none overflow-y-auto overscroll-contain no-scrollbar bg-transparent -mx-2.5 px-2.5 pt-1.5 pb-6"
+        contentClassName="space-y-3"
+      >
+          {CERTIFICATION_ITEMS.map((cert, idx) => (
+            <HoverPopup
+              key={cert.name}
+              align="center"
+              className="w-full"
+              content={
+                <div className="space-y-1 text-xs font-mono">
+                  <div className="font-bold text-[#2563EB]">
+                    {cert.issuer} Credential
+                  </div>
+                  <p className="text-[11px] text-[#52525B] font-sans">
+                    {cert.focus || "Verified credential record"}
+                  </p>
                 </div>
-                <p className="text-[11px] text-[#52525B] font-sans">
-                  {cert.focus || "Verified credential record"}
-                </p>
-              </div>
-            }
-          >
-            <a
-              href={cert.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="w-full flex items-start justify-between gap-3 p-4 rounded-xl bg-white paper-cutout-sm hover:-translate-y-0.5 transition-all text-xs font-mono group"
+              }
             >
-              <div className="flex items-start gap-2.5 min-w-0">
-                <CheckCircle2 className="w-4 h-4 text-[#059669] shrink-0 mt-0.5 group-hover:scale-110 transition-transform" />
-                <div className="space-y-1 min-w-0">
-                  <span className="block font-bold text-[#18181B] group-hover:text-[#2563EB] transition-colors leading-snug">
-                    {cert.name}
-                  </span>
-                  <span className="block text-[11px] text-[#6D28D9] font-semibold">
-                    {cert.issuer}
-                  </span>
-                  {cert.focus && (
-                    <span className="block text-[11px] text-[#52525B] font-sans leading-snug pt-0.5">
-                      {cert.focus}
+              <a
+                href={cert.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full flex items-start justify-between gap-3 p-4 rounded-xl bg-white paper-cutout-sm hover:-translate-y-0.5 transition-all text-xs font-mono group"
+              >
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <CheckCircle2 className="w-4 h-4 text-[#059669] shrink-0 mt-0.5 group-hover:scale-110 transition-transform" />
+                  <div className="space-y-1 min-w-0">
+                    <span className="block font-bold text-[#18181B] group-hover:text-[#2563EB] transition-colors leading-snug">
+                      {cert.name}
                     </span>
-                  )}
+                    <span className="block text-[11px] text-[#6D28D9] font-semibold">
+                      {cert.issuer}
+                    </span>
+                    {cert.focus && (
+                      <span className="block text-[11px] text-[#52525B] font-sans leading-snug pt-0.5">
+                        {cert.focus}
+                      </span>
+                    )}
+                  </div>
                 </div>
-              </div>
-              <ExternalLink className="w-3.5 h-3.5 text-[#71717A] group-hover:text-[#2563EB] shrink-0 mt-0.5 transition-colors" />
-            </a>
-          </HoverPopup>
-        ))}
-
-        {hasMoreCertifications && (
-          <div className="flex justify-center w-full pt-1">
-            <button
-              type="button"
-              onClick={() => setShowAllCertifications((prev) => !prev)}
-              aria-expanded={showAllCertifications}
-              className="w-full sm:w-auto min-h-[40px] px-4 py-2 rounded-xl skeuo-btn-ivory text-xs font-mono font-bold text-[#4C1D95] inline-flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <span>
-                {showAllCertifications
-                  ? "Show Fewer Certifications"
-                  : "Show More Certifications"}
-              </span>
-              <ChevronDown
-                className={`w-3.5 h-3.5 text-[#6D28D9] transition-transform duration-200 ${
-                  showAllCertifications ? "rotate-180" : ""
-                }`}
-              />
-            </button>
-          </div>
-        )}
-      </div>
+                <ExternalLink className="w-3.5 h-3.5 text-[#71717A] group-hover:text-[#2563EB] shrink-0 mt-0.5 transition-colors" />
+              </a>
+            </HoverPopup>
+          ))}
+      </ScrollFadeBox>
     </div>
   );
 
@@ -830,7 +784,7 @@ export const AwardsEducation: React.FC = () => {
           </div>
 
           {/* Desktop 7/5 Side-by-Side Layout (lg+) */}
-          <div className="hidden lg:grid lg:grid-cols-12 gap-8 items-stretch">
+          <div className="hidden lg:grid lg:grid-cols-12 gap-8 items-start">
             <div className="lg:col-span-7">{academicColumn}</div>
             <div className="lg:col-span-5">{certificationsColumn}</div>
           </div>

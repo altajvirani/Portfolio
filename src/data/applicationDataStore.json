@@ -435,6 +435,18 @@
     ],
     "certifications": [
       {
+        "name": "Microsoft Certified: Agentic AI Business Solutions Architect Expert (AB-100)",
+        "issuer": "Microsoft",
+        "focus": "Architecting enterprise agentic AI solutions, multi-agent orchestration, Copilot Studio, Foundry, and AI governance",
+        "url": "https://learn.microsoft.com/api/credentials/share/en-us/AltajVirani/7D10DC82BCA29275?sharingId=48999C5125E08B64"
+      },
+      {
+        "name": "Microsoft Certified: Azure AI Apps and Agents Developer Associate (AI-103)",
+        "issuer": "Microsoft",
+        "focus": "Designing and building Azure AI solutions, Foundry agents, RAG pipelines, and generative AI apps",
+        "url": "https://learn.microsoft.com/api/credentials/share/en-in/AltajVirani/4AADEB1F604F024?sharingId=48999C5125E08B64"
+      },
+      {
         "name": "Microsoft Certified: Azure AI Fundamentals (AI-900)",
         "issuer": "Microsoft",
         "focus": "Core Azure AI workloads, ML, NLP, and Responsible AI governance",
@@ -1194,10 +1206,14 @@
         "university of mumbai",
         "college",
         "certifications",
+        "ab-100",
+        "agentic ai business solutions architect expert",
+        "ai-103",
+        "azure ai apps and agents developer associate",
         "ai-900",
         "azure ai fundamentals"
       ],
-      "content": "Education & Academic Excellence:\n- Bachelor of Engineering (B.E.) in Computer Engineering: Vidyavardhini's College of Engineering and Technology, University of Mumbai. CGPA: 9.00 / 10.0 (Feb 2021 – May 2023).\n- Engineering Diploma in Computer Engineering: Vidyavardhini's Bhausaheb Vartak Polytechnic. Percentage: 94.00% (Aug 2017 – Nov 2020).\n- High School (SSC): Holy Paradise High School. Percentage: 80.60%.\n- Professional Certifications:\n  1. Microsoft Certified: Azure AI Fundamentals (AI-900)\n  2. Azure Functions Masterclass (Udemy)\n  3. Azure AI Studio / AI Foundry (Udemy)"
+      "content": "Education & Academic Excellence:\n- Bachelor of Engineering (B.E.) in Computer Engineering: Vidyavardhini's College of Engineering and Technology, University of Mumbai. CGPA: 9.00 / 10.0 (Feb 2021 – May 2023).\n- Engineering Diploma in Computer Engineering: Vidyavardhini's Bhausaheb Vartak Polytechnic. Percentage: 94.00% (Aug 2017 – Nov 2020).\n- High School (SSC): Holy Paradise High School. Percentage: 80.60%.\n- Professional Certifications:\n  1. Microsoft Certified: Agentic AI Business Solutions Architect Expert (AB-100)\n  2. Microsoft Certified: Azure AI Apps and Agents Developer Associate (AI-103)\n  3. Microsoft Certified: Azure AI Fundamentals (AI-900)\n  4. Azure Functions Masterclass (Udemy)\n  5. Azure AI Studio / AI Foundry (Udemy)"
     },
     {
       "id": "technical_skills_matrix",

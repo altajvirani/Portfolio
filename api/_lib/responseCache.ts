@@ -210,6 +210,8 @@ class ResponseCacheManager {
 - **Secondary School Certificate (SSC):**
   - *Institution:* Holy Paradise High School | Aggregate: 80.60%
 - **Certifications:**
+  - **Microsoft Certified: Agentic AI Business Solutions Architect Expert (AB-100)**
+  - **Microsoft Certified: Azure AI Apps and Agents Developer Associate (AI-103)**
   - **Microsoft Certified: Azure AI Fundamentals (AI-900)**
   - Azure Functions Masterclass
   - Azure AI Studio / Azure AI Foundry`,
@@ -243,7 +245,7 @@ class ResponseCacheManager {
 - **Current Role:** Software Engineer at LTM (Microsoft Business Unit), leading cross-team adoption of Agentic AI, MCP toolkits (20+ domain agents, 250+ tools), and Azure cloud optimizations.
 - **Track Record:** Eliminated 2,640 monthly production OOMs via KQL telemetry root-cause analysis and reduced Azure Key Vault calls by 35× (saving 2,700+ requests/day).
 - **Tooling & Projects:** Author of **SnapWright** (VS Code extension on Visual Studio Marketplace), **AutoQA AI** (Government of India copyright), and IEEE-published research author.
-- **Credentials:** B.E. in Computer Engineering (9.00 CGPA) & Microsoft Certified Azure AI Fundamentals (AI-900).`,
+- **Credentials:** B.E. in Computer Engineering (9.00 CGPA), Microsoft Certified Agentic AI Business Solutions Architect Expert (AB-100), Azure AI Apps and Agents Developer Associate (AI-103) & Azure AI Fundamentals (AI-900).`,
       sources: ["altaj-virani-resume"],
       chunks: [
         {
@@ -473,7 +475,7 @@ ${formatSocialProfileMarkdownLinks()}`,
 1. **Measurable Production Impact:** Proven track record in eliminating mission-critical reliability bottlenecks: reducing Azure Key Vault calls **35×** and eliminating **2,640 monthly out-of-memory crashes** through meticulous KQL telemetry analysis.
 2. **Pioneering Agentic AI & MCP Leadership:** Hands-on architect of enterprise Model Context Protocol (MCP) ecosystems (**20+ domain agents, 250+ tools**), building autonomous workflows, CLI plugins, and hybrid RAG chatbots that slashed troubleshooting times by 80%.
 3. **End-to-End Technical Rigor:** Author of published developer tooling (**SnapWright** on VS Marketplace), Government of India copyrighted AI software (**AutoQA AI**), and an IEEE-published research paper on NLP Question-Answer Generation.
-4. **Strong Engineering Foundation:** B.E. in Computer Engineering (**9.00 CGPA**), Microsoft Certified Azure AI Fundamentals (AI-900), and recognized with multiple enterprise awards (Coach Badge, Problem Solver Badge, Hi-Five Spot Awards, Super Crew Spot Awards).`,
+4. **Strong Engineering Foundation:** B.E. in Computer Engineering (**9.00 CGPA**), Microsoft Certified Agentic AI Business Solutions Architect Expert (AB-100), Azure AI Apps & Agents Developer Associate (AI-103) & Azure AI Fundamentals (AI-900), and recognized with multiple enterprise awards (Coach Badge, Problem Solver Badge, Hi-Five Spot Awards, Super Crew Spot Awards).`,
       sources: ["altaj-virani-resume"],
       chunks: [
         {

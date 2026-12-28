@@ -411,6 +411,18 @@ export const EDUCATION_ITEMS: EducationItem[] = [
 
 export const CERTIFICATION_ITEMS: CertificationItem[] = [
   {
+    name: "Microsoft Certified: Agentic AI Business Solutions Architect Expert (AB-100)",
+    issuer: "Microsoft",
+    focus: "Architecting enterprise agentic AI solutions, multi-agent orchestration, Copilot Studio, Foundry, and AI governance",
+    url: "https://learn.microsoft.com/api/credentials/share/en-us/AltajVirani/7D10DC82BCA29275?sharingId=48999C5125E08B64",
+  },
+  {
+    name: "Microsoft Certified: Azure AI Apps and Agents Developer Associate (AI-103)",
+    issuer: "Microsoft",
+    focus: "Designing and building Azure AI solutions, Foundry agents, RAG pipelines, and generative AI apps",
+    url: "https://learn.microsoft.com/api/credentials/share/en-in/AltajVirani/4AADEB1F604F024?sharingId=48999C5125E08B64",
+  },
+  {
     name: "Microsoft Certified: Azure AI Fundamentals (AI-900)",
     issuer: "Microsoft",
     focus: "Core Azure AI workloads, ML, NLP, and Responsible AI governance",

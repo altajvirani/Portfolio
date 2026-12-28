@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState, useRef, useEffect, useCallback } from "react";
 import {
   Sparkles,
   Shield,
@@ -7,7 +7,9 @@ import {
   UserCheck,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
 } from "lucide-react";
+import { computeScrollEdgeFades } from "../utils/portfolioHelpers.ts";
 
 /**
  * Tactile Precision Gyroscope Spinner
@@ -360,6 +362,260 @@ export const MobileDeckPagination: React.FC<MobileDeckPaginationProps> = ({
           </button>
         </>
       )}
+    </div>
+  );
+};
+
+interface ScrollFadeBoxProps {
+  blurRgb: string;
+  wrapperClassName?: string;
+  scrollClassName: string;
+  contentClassName?: string;
+  dataAttr: string;
+  scrollHint?: boolean;
+  resetKey?: string | number;
+  scrollRef?: React.RefObject<HTMLDivElement | null>;
+  children: React.ReactNode;
+}
+
+/**
+ * Shared dynamic scroll container with soft feathered edge vignettes,
+ * unclipped card shadow bleed, ResizeObserver tracking, and an auto-hiding
+ * bottom scroll cue when more items extend below the fold.
+ */
+export const ScrollFadeBox: React.FC<ScrollFadeBoxProps> = ({
+  blurRgb,
+  wrapperClassName = "",
+  scrollClassName,
+  contentClassName = "",
+  dataAttr,
+  scrollHint = true,
+  resetKey,
+  scrollRef: externalRef,
+  children,
+}) => {
+  const internalRef = useRef<HTMLDivElement>(null);
+  const boxRef = externalRef || internalRef;
+  const contentRef = useRef<HTMLDivElement>(null);
+  const [fades, setFades] = useState({ showTop: false, showBottom: false });
+
+  const sync = useCallback(() => {
+    const el = boxRef.current;
+    if (!el) return;
+    const next = computeScrollEdgeFades(
+      el.scrollTop,
+      el.clientHeight,
+      el.scrollHeight,
+    );
+    setFades((prev) =>
+      prev.showTop === next.showLeft && prev.showBottom === next.showRight
+        ? prev
+        : { showTop: next.showLeft, showBottom: next.showRight },
+    );
+  }, []);
+
+  useEffect(() => {
+    if (boxRef.current && resetKey !== undefined) {
+      boxRef.current.scrollTop = 0;
+    }
+    sync();
+    const raf = requestAnimationFrame(sync);
+    return () => cancelAnimationFrame(raf);
+  }, [resetKey, sync]);
+
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el) return;
+    sync();
+    const raf = requestAnimationFrame(sync);
+    window.addEventListener("resize", sync, { passive: true });
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      observer = new ResizeObserver(sync);
+      observer.observe(el);
+      if (contentRef.current) observer.observe(contentRef.current);
+    }
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", sync);
+      observer?.disconnect();
+    };
+  }, [sync]);
+
+  const handleStepScroll = () => {
+    const el = boxRef.current;
+    if (!el) return;
+    el.scrollBy({
+      top: Math.max(120, Math.round(el.clientHeight * 0.65)),
+      behavior: "smooth",
+    });
+  };
+
+  return (
+    <div className={`relative bg-transparent ${wrapperClassName}`}>
+      <div
+        aria-hidden="true"
+        style={{ "--scroll-blur-rgb": blurRgb } as React.CSSProperties}
+        className={`pointer-events-none absolute top-0 -left-1 -right-1 h-5 scroll-blur-top z-20 transition-opacity duration-200 ${
+          fades.showTop ? "opacity-100" : "opacity-0"
+        }`}
+      />
+      <div
+        aria-hidden="true"
+        style={{ "--scroll-blur-rgb": blurRgb } as React.CSSProperties}
+        className={`pointer-events-none absolute bottom-0 -left-1 -right-1 h-7 scroll-blur-bottom z-20 transition-opacity duration-200 ${
+          fades.showBottom ? "opacity-100" : "opacity-0"
+        }`}
+      />
+
+      {scrollHint && (
+        <div
+          className={`pointer-events-none absolute bottom-1.5 inset-x-0 flex justify-center z-30 transition-all duration-200 ${
+            fades.showBottom
+              ? "opacity-100 translate-y-0"
+              : "opacity-0 translate-y-1"
+          }`}
+        >
+          <button
+            type="button"
+            tabIndex={fades.showBottom ? 0 : -1}
+            aria-hidden={!fades.showBottom}
+            onClick={handleStepScroll}
+            data-scroll-hint={dataAttr}
+            className={`px-2.5 py-0.5 rounded-full bg-white/92 backdrop-blur-sm border border-[#D8D0C1] shadow-sm text-[10px] font-mono font-bold text-[#3F3F46] hover:text-[#2563EB] hover:border-[#93C5FD] inline-flex items-center gap-1 transition-all ${
+              fades.showBottom
+                ? "pointer-events-auto cursor-pointer"
+                : "pointer-events-none"
+            }`}
+          >
+            <span>More</span>
+            <ChevronDown className="w-3 h-3 text-[#2563EB] animate-bounce" />
+          </button>
+        </div>
+      )}
+
+      <div
+        ref={boxRef}
+        data-scroll-container={dataAttr}
+        onScroll={sync}
+        className={scrollClassName}
+      >
+        <div ref={contentRef} className={contentClassName}>
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+interface HorizontalScrollFadeBarProps {
+  blurRgb?: string;
+  wrapperClassName?: string;
+  scrollClassName: string;
+  dataAttr?: string;
+  role?: string;
+  ariaLabel?: string;
+  scrollHint?: boolean;
+  children: React.ReactNode;
+}
+
+/**
+ * Shared horizontal scroll strip with soft left/right feathered edge fades,
+ * ResizeObserver tracking, and an optional auto-hiding right nudge button.
+ */
+export const HorizontalScrollFadeBar: React.FC<HorizontalScrollFadeBarProps> = ({
+  blurRgb = "247, 244, 238",
+  wrapperClassName = "",
+  scrollClassName,
+  dataAttr,
+  role,
+  ariaLabel,
+  scrollHint = true,
+  children,
+}) => {
+  const trackRef = useRef<HTMLDivElement>(null);
+  const [fades, setFades] = useState({ showLeft: false, showRight: false });
+
+  const sync = useCallback(() => {
+    const el = trackRef.current;
+    if (!el) return;
+    const next = computeScrollEdgeFades(
+      el.scrollLeft,
+      el.clientWidth,
+      el.scrollWidth,
+    );
+    setFades((prev) =>
+      prev.showLeft === next.showLeft && prev.showRight === next.showRight
+        ? prev
+        : next,
+    );
+  }, []);
+
+  useEffect(() => {
+    const el = trackRef.current;
+    if (!el) return;
+    sync();
+    const raf = requestAnimationFrame(sync);
+    window.addEventListener("resize", sync, { passive: true });
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      observer = new ResizeObserver(sync);
+      observer.observe(el);
+    }
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", sync);
+      observer?.disconnect();
+    };
+  }, [sync]);
+
+  const handleStepRight = () => {
+    const el = trackRef.current;
+    if (!el) return;
+    el.scrollBy({
+      left: Math.max(140, Math.round(el.clientWidth * 0.6)),
+      behavior: "smooth",
+    });
+  };
+
+  return (
+    <div className={`relative overflow-hidden ${wrapperClassName}`}>
+      <div
+        aria-hidden="true"
+        style={{ "--scroll-blur-rgb": blurRgb } as React.CSSProperties}
+        className={`pointer-events-none absolute left-0 top-0 bottom-0 w-6 scroll-blur-left z-10 transition-opacity duration-200 ${
+          fades.showLeft ? "opacity-100" : "opacity-0"
+        }`}
+      />
+      <div
+        aria-hidden="true"
+        style={{ "--scroll-blur-rgb": blurRgb } as React.CSSProperties}
+        className={`pointer-events-none absolute right-0 top-0 bottom-0 w-7 scroll-blur-right z-10 transition-opacity duration-200 ${
+          fades.showRight ? "opacity-100" : "opacity-0"
+        }`}
+      />
+
+      {scrollHint && fades.showRight && (
+        <button
+          type="button"
+          onClick={handleStepRight}
+          aria-label="Scroll more items right"
+          className="absolute right-1.5 top-1/2 -translate-y-1/2 z-20 w-6 h-6 rounded-full bg-white/92 backdrop-blur-sm border border-[#D8D0C1] shadow-sm flex items-center justify-center text-[#3F3F46] hover:text-[#2563EB] hover:border-[#93C5FD] transition-all cursor-pointer"
+        >
+          <ChevronRight className="w-3.5 h-3.5 text-[#2563EB]" />
+        </button>
+      )}
+
+      <div
+        ref={trackRef}
+        role={role}
+        aria-label={ariaLabel}
+        data-scroll-strip={dataAttr}
+        onScroll={sync}
+        className={scrollClassName}
+      >
+        {children}
+      </div>
     </div>
   );
 };
